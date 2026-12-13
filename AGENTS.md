@@ -2,13 +2,23 @@
 
 ## 项目概览与技术栈
 - **定位**：AI 驱动的搜索/推荐干预规则生成、沙箱回放与策略执行引擎。
-  - **边界说明**：承接来自 `CaseLoop` 的问题簇/根因归因并生成干预规则版本（`ruleset_version`），提供规则沙箱与回放能力，对接 `QueryJudge` 离线评测与 `TrafficLab` 线上分桶实验。
-- **当前状态**：已初始化 OpenSpec 工程规范与 Git 仓库（当前进行中变更：`openspec/changes/rulepilot-mvp/`），业务代码脚手架待落地；技术栈、目录结构与构建/测试命令将在首个脚手架落地后同步补充至本节。
+  - **边界说明**：承接来自 `CaseLoop` 的问题簇/根因归因 → 7 原语规则（`rewrite` / `synonym` / `fallback` / `boost` / `bury` / `pin` / `block`）与冲突分级 → 不可变 `ruleset_version` 发布（QueryJudge 门禁 + 人工/TrafficLab 审批）→ Delivery API / Webhook 供 `SearchGateway` 消费；内置独立 `gb-v<seq>` 全局敏感黑名单紧急快通道与 9 页面可视化运营台。
+- **当前状态**：OpenSpec v2.0.1 蓝图 + **Batch 1 已落地**（7 包 Monorepo、多租户 Auth/RBAC、Scoped Token、AES-256-GCM、Connector/Link、审计与客户端边界检查）；Batch 2–4（规则引擎、发布/Delivery、9 页面 UI）待后续 apply。
+- **技术栈**：pnpm Monorepo、TypeScript、Hono、Drizzle ORM（SQLite/D1）、Vue 3 + Vite、Vitest、Node `>=22.12`、Cloudflare Workers。
 - **目录结构**：
-  - `openspec/specs/`：基线规格文档（Living Specs）
-  - `openspec/changes/`：进行中的 OpenSpec 变更（如 `rulepilot-mvp/`）与历史归档（`archive/`）
+  - `openspec/specs/`：基线规格文档（Living Specs，当前为空基线）
+  - `openspec/changes/`：进行中的 OpenSpec 变更（`rulepilot-mvp/`）与历史归档（`archive/`）
+  - `packages/core/`：Hono app、Action 注册表、Auth/RBAC/Token、AES-256-GCM、Drizzle schema、SQL 迁移、Demo/REST/ES/OpenSearch 适配器、审计；`src/client.ts` 为纯共享类型
+  - `packages/server/`：Node 宿主（Hono + better-sqlite3），`pnpm --filter @rulepilot/server start`
+  - `packages/worker/`：Cloudflare Workers + D1 宿主
+  - `packages/web/`：Vue 3 + Vite 运营台基座（9 页面待 Batch 4）
+  - `packages/api-client/`、`packages/cli/`（`rp`）、`packages/mcp/`（`rulepilot-mcp`）：客户端与 CLI/MCP 骨架（完整能力待 Batch 3）
+  - `scripts/check-client-boundary.mjs` + `scripts/test/` + `scripts/fixtures/`：禁止 `web`/`cli`/`mcp` 绕过 `api-client` 直连 `core` 服务端实现
+- **环境变量**：`RULEPILOT_ENCRYPTION_KEY`（必需，解码后 32 字节，base64/hex/raw）、`RULEPILOT_DB_PATH`（默认 `./data/rulepilot.db`）、`PORT`（默认 `8787`）。
 - **常用构建与测试命令**：
-  - 待首个脚手架落地后补充。
+  - `pnpm install` / `pnpm test`（全 workspace + 边界夹具测试）
+  - `pnpm -r test` / `pnpm -r typecheck` / `pnpm check:client-boundary` / `pnpm build:web`
+  - `openspec validate rulepilot-mvp --strict`（规格只读校验）
 
 ---
 
