@@ -1,7 +1,7 @@
 # Tasks
 
 > **TDD 纪律**：每个实现条目前必须先写失败测试（Red）并确认失败原因，再写最小实现（Green），最后重构并复跑测试；高风险模块（状态机、规则引擎、加密、Webhook）必须保留回归测试。
-> **边界**：Batch 1 已按 CONTRACTS.md v2.0.1 落地；Batch 2–4 为后续 `apply` 阶段任务，本轮不提前实现。
+> **边界**：Batch 1–4 已全部按 CONTRACTS.md v2.0.1 落地；Wave 1 九页面可视化运营台与全量交付验收已完成。
 
 ## Batch 1 — Monorepo 脚手架 + Auth/RBAC + Connectors/Links
 
@@ -128,44 +128,44 @@
 
 ### 4.1 Web 基座
 
-- [ ] 4.1.1 先写 Web 基座测试：路由、登录守卫、角色守卫、Pinia store、Vue I18n、`api-client` 注入、403 页面。
-- [ ] 4.1.2 实现 `packages/web` 基座、应用布局、导航与错误边界。
+- [x] 4.1.1 先写 Web 基座测试：路由、登录守卫、角色守卫、Pinia store、Vue I18n、`api-client` 注入、403 页面。
+- [x] 4.1.2 实现 `packages/web` 基座、应用布局、导航与错误边界。
 
 ### 4.2 `/workbench`
 
-- [ ] 4.2.1 先写 Workbench 上下文测试：Rule Set/Connector/Query 选择、CaseLoop 导入、未连接降级。
-- [ ] 4.2.2 实现顶部栏、三栏骨架与查询上下文状态。
-- [ ] 4.2.3 先写悬停干预与商品选择器测试：置顶到第 N 位、加权、降权、本词屏蔽、加入黑名单、关键字/ID 检索、多选排序。
-- [ ] 4.2.4 实现卡片悬停操作、商品选择器与草稿规则写入。
-- [ ] 4.2.5 先写 Diff 测试：新上榜、升降、被屏蔽、added/removed、`simulated_mode`、Blocking/Warning 徽标。
-- [ ] 4.2.6 实现右栏 Before/After Diff、冲突提示与预览刷新。
+- [x] 4.2.1 先写 Workbench 上下文测试：Rule Set/Connector/Query 选择、CaseLoop 导入、未连接降级。
+- [x] 4.2.2 实现顶部栏、三栏骨架与查询上下文状态。
+- [x] 4.2.3 先写悬停干预与商品选择器测试：置顶到第 N 位、加权、降权、本词屏蔽、加入黑名单、关键字/ID 检索、多选排序。
+- [x] 4.2.4 实现卡片悬停操作、商品选择器与草稿规则写入。
+- [x] 4.2.5 先写 Diff 测试：新上榜、升降、被屏蔽、added/removed、`simulated_mode`、Blocking/Warning 徽标。
+- [x] 4.2.6 实现右栏 Before/After Diff、冲突提示与预览刷新。
 
 ### 4.3 规则与黑名单页
 
-- [ ] 4.3.1 先写 `/rulesets` 与 `/rulesets/:id` 测试：类型/状态/过期/来源筛选、批量启停、过期高亮、viewer 只读；再实现页面。
-- [ ] 4.4.1 先写 `/blocklist` 测试：四维 Tab、紧急新增必填原因、生效版本展示、历史 `gb-v<seq>` 与一键恢复、角色禁用；再实现页面。
-- [ ] 4.5.1 先写 `/gates` 测试：模式、`gate_run_id`、Pass/Fail/Inconclusive、NDCG/零结果/改善比例、退化清单、门禁开关与未连接态；再实现页面。
-- [ ] 4.6.1 先写 `/approvals` 测试：Diff、沙箱快照、门禁结果、来源簇、自批禁用、门禁未过禁用、驳回原因、批准/驳回；再实现页面。
-- [ ] 4.7.1 先写 `/releases` 测试：版本时间线、状态、`experiment_id`、一键回滚、TrafficLab 未连接态；再实现页面。
+- [x] 4.3.1 先写 `/rulesets` 与 `/rulesets/:id` 测试：类型/状态/过期/来源筛选、批量启停、过期高亮、viewer 只读；再实现页面。
+- [x] 4.4.1 先写 `/blocklist` 测试：四维 Tab、紧急新增必填原因、生效版本展示、历史 `gb-v<seq>` 与一键恢复、角色禁用；再实现页面。
+- [x] 4.5.1 先写 `/gates` 测试：模式、`gate_run_id`、Pass/Fail/Inconclusive、NDCG/零结果/改善比例、退化清单、门禁开关与未连接态；再实现页面。
+- [x] 4.6.1 先写 `/approvals` 测试：Diff、沙箱快照、门禁结果、来源簇、自批禁用、门禁未过禁用、驳回原因、批准/驳回；再实现页面。
+- [x] 4.7.1 先写 `/releases` 测试：版本时间线、状态、`experiment_id`、一键回滚、TrafficLab 未连接态；再实现页面。
 
 ### 4.8 管理页
 
-- [ ] 4.8.1 先写 `/admin/connectors` 测试：四类型、REST 映射预览、测试连接、凭据脱敏、Demo 免凭据；再实现页面。
-- [ ] 4.9.1 先写 `/admin/integrations` 测试：四类 Link、健康检查、`has_token`、缓存失效测试、禁用联动；再实现页面。
-- [ ] 4.10.1 先写 `/admin/tokens` 与 `/admin/audit` 测试：Scope 创建、一次性明文、撤销、审计筛选、只读；再实现页面。
+- [x] 4.8.1 先写 `/admin/connectors` 测试：四类型、REST 映射预览、测试连接、凭据脱敏、Demo 免凭据；再实现页面。
+- [x] 4.9.1 先写 `/admin/integrations` 测试：四类 Link、健康检查、`has_token`、缓存失效测试、禁用联动；再实现页面。
+- [x] 4.10.1 先写 `/admin/tokens` 与 `/admin/audit` 测试：Scope 创建、一次性明文、撤销、审计筛选、只读；再实现页面。
 
 ### 4.11 角色与降级
 
-- [ ] 4.11.1 先写跨页角色矩阵与 Standalone 降级测试：viewer 只读、safety_operator 黑名单可用、任意 Link 缺失不报错、运行期失败可重试且保留草稿。
-- [ ] 4.11.2 实现全局角色禁用态、未连接徽标、重试与草稿保护。
+- [x] 4.11.1 先写跨页角色矩阵与 Standalone 降级测试：viewer 只读、safety_operator 黑名单可用、任意 Link 缺失不报错、运行期失败可重试且保留草稿。
+- [x] 4.11.2 实现全局角色禁用态、未连接徽标、重试与草稿保护。
 
 ## 5. 全量验证与交付
 
-- [ ] 5.1 运行 `pnpm install --frozen-lockfile` 并确认 workspace 解析通过。
-- [ ] 5.2 运行 `pnpm -r test`，确认 7 包单测、契约测试与黄金向量全绿。
-- [ ] 5.3 运行 `pnpm -r typecheck`，确认无类型错误。
-- [ ] 5.4 运行 `pnpm build:web`，确认 9 页面生产构建成功。
-- [ ] 5.5 运行 `pnpm check:client-boundary`，确认 `web`/`cli`/`mcp` 未越过 `api-client`。
-- [ ] 5.6 运行 `openspec validate rulepilot-mvp --strict`，确认规格结构有效。
-- [ ] 5.7 运行 `git status --short` 与 `git diff --stat`，确认改动仅限预期目录，未污染主分支。
-- [ ] 5.8 用 `codebase-memory-mcp` 索引仓库，更新 `AGENTS.md` 的项目概览、技术栈、目录与常用命令，并在回执声明 `契约一致性：已对齐 CONTRACTS.md v2.0.1 第 1、2、3.3、3.4、3.5、3.6 节`。
+- [x] 5.1 运行 `pnpm install --frozen-lockfile` 并确认 workspace 解析通过。
+- [x] 5.2 运行 `pnpm -r test`，确认 7 包单测、契约测试与黄金向量全绿。
+- [x] 5.3 运行 `pnpm -r typecheck`，确认无类型错误。
+- [x] 5.4 运行 `pnpm build:web`，确认 9 页面生产构建成功。
+- [x] 5.5 运行 `pnpm check:client-boundary`，确认 `web`/`cli`/`mcp` 未越过 `api-client`。
+- [x] 5.6 运行 `openspec validate rulepilot-mvp --strict`，确认规格结构有效。
+- [x] 5.7 运行 `git status --short` 与 `git diff --stat`，确认改动仅限预期目录，未污染主分支。
+- [x] 5.8 用 `codebase-memory-mcp` 索引仓库，更新 `AGENTS.md` 的项目概览、技术栈、目录与常用命令，并在回执声明 `契约一致性：已对齐 CONTRACTS.md v2.0.1 第 1、2、3.3、3.4、3.5、3.6 节`。

@@ -1,7 +1,11 @@
-import { createApp as createVueApp } from 'vue';
-import { App } from './App.js';
+import { createApp } from 'vue';
+import { createPinia } from 'pinia';
+import App from './App.vue';
+import { i18n } from './i18n/index.js';
+import { createAppRouter } from './router/index.js';
+import './styles.css';
 
-const root = document.querySelector('#app');
-if (root) {
-  createVueApp(App).mount(root);
-}
+const pinia = createPinia();
+const router = createAppRouter();
+
+createApp(App).use(pinia).use(i18n).use(router).mount('#app');

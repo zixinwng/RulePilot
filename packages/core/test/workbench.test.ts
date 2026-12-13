@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestContext, readData, readError } from './helpers.js';
+import { actionWith, createTestContext, loginAs, readData, readError } from './helpers.js';
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -29,6 +29,21 @@ interface PreviewResult {
 }
 
 describe('workbench search preview', () => {
+  it('lets safety operators run read-only previews for emergency blocklist interventions', async () => {
+    const ctx = await createTestContext();
+    const { rulesetId } = await setupDemo(ctx);
+    const cookie = await loginAs(ctx, 'safety@acme.test', 'safety_operator');
+    const response = await actionWith(ctx.app, cookie, 'workbench.searchPreview', {
+      ruleset_id: rulesetId,
+      query: 'iphone',
+      top_k: 5,
+    });
+    expect(response.status).toBe(200);
+    const preview = await readData<PreviewResult>(response);
+    expect(preview.before_items.length).toBeGreaterThan(0);
+    ctx.close();
+  });
+
   it('returns baseline and after lists with a connector_query diff', async () => {
     const ctx = await createTestContext();
     const { rulesetId } = await setupDemo(ctx);

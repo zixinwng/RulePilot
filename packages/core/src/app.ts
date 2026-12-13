@@ -14,6 +14,7 @@ import { registerWorkbenchActions } from './actions/workbench.js';
 import { registerReleaseActions } from './actions/releases.js';
 import { registerGateActions } from './actions/gates.js';
 import { registerCaseLoopActions } from './actions/caseloop.js';
+import { registerTenantActions } from './actions/settings.js';
 import { appendAudit } from './actions/audit.js';
 import { getActiveBlocklistEnvelope } from './blocklist/delivery.js';
 import {
@@ -200,6 +201,7 @@ export function createApp(deps: AppDependencies): Hono {
   registerReleaseActions(registry);
   registerGateActions(registry);
   registerCaseLoopActions(registry);
+  registerTenantActions(registry);
 
   const setSessionCookie = (c: Context, token: string) => {
     setCookie(c, COOKIE_NAME, token, {

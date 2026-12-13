@@ -52,6 +52,8 @@ export const ACTION_NAMES = [
   'release.refreshGate',
   'caseloop.listClusters',
   'caseloop.getCluster',
+  'tenant.getSettings',
+  'tenant.updateSettings',
 ] as const;
 
 export type ActionName = (typeof ACTION_NAMES)[number];

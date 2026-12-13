@@ -4,22 +4,23 @@
 
 - **定位**：AI 驱动的搜索/推荐干预规则生成、沙箱回放与策略执行引擎。
   - **边界说明**：承接来自 `CaseLoop` 的问题簇/根因归因 → 7 原语规则（`rewrite` / `synonym` / `fallback` / `boost` / `bury` / `pin` / `block`）与冲突分级 → 不可变 `ruleset_version` 发布（QueryJudge 门禁 + 人工/TrafficLab 审批）→ Delivery API / Webhook 供 `SearchGateway` 消费；内置独立 `gb-v<seq>` 全局敏感黑名单紧急快通道与 9 页面可视化运营台。
-- **当前状态**：OpenSpec v2.0.1 蓝图 + **Batch 1–3 已落地**（7 包 Monorepo、多租户 Auth/RBAC、Scoped Token、AES-256-GCM、Connector/Link、审计与客户端边界检查；7 原语规则引擎、编译器、Blocking/Warning 冲突分级、`gb-v<seq>` 紧急全局黑名单与 Gateway 缓存失效、确定性沙箱与黄金向量、`workbench.searchPreview` / `itemSearch`；不可变 `rp-<slug>-v<seq>` 发布状态机、双人审批与 Agent 生产守卫、QueryJudge 门禁/回调、TrafficLab 结论消费、CaseLoop 拉取与回写、Delivery API、`rp` CLI 与 `rulepilot-mcp` 8 工具）；仅剩 Batch 4（9 页面 UI）待后续 apply。
-- **技术栈**：pnpm Monorepo、TypeScript、Hono、Drizzle ORM（SQLite/D1）、Vue 3 + Vite、Vitest、Node `>=22.12`、Cloudflare Workers。
+- **当前状态**：OpenSpec v2.0.1 蓝图 + **Batch 1–4 全部落地（Wave 1 可交付）**（7 包 Monorepo、多租户 Auth/RBAC、Scoped Token、AES-256-GCM、Connector/Link、审计与客户端边界检查；7 原语规则引擎、编译器、Blocking/Warning 冲突分级、`gb-v<seq>` 紧急全局黑名单与 Gateway 缓存失效、确定性沙箱与黄金向量、`workbench.searchPreview` / `itemSearch`；不可变 `rp-<slug>-v<seq>` 发布状态机、双人审批与 Agent 生产守卫、QueryJudge 门禁/回调、TrafficLab 结论消费、CaseLoop 拉取与回写、Delivery API、`rp` CLI 与 `rulepilot-mcp` 8 工具；9 页面可视化运营台、租户门禁设置、SearchGateway 缓存失效测试与全量验收）。
+- **技术栈**：pnpm Monorepo、TypeScript、Hono、Drizzle ORM（SQLite/D1）、Vue 3 + Vite + Pinia + Vue Router + Vue I18n、Vitest + Vue Test Utils + jsdom、Node `>=22.12`、Cloudflare Workers。
 - **目录结构**：
   - `openspec/specs/`：基线规格文档（Living Specs，当前为空基线）
   - `openspec/changes/`：进行中的 OpenSpec 变更（`rulepilot-mvp/`）与历史归档（`archive/`）
-  - `packages/core/`：Hono app、Action 注册表、Auth/RBAC/Token、AES-256-GCM、Drizzle schema、SQL 迁移、Demo/REST/ES/OpenSearch 适配器、审计；`src/client.ts` 为纯共享类型与 `query_hash`；`src/rules/` 7 原语 schema/匹配/编译/冲突检测，`src/runtime/` 确定性执行内核，`src/blocklist/` 黑名单编译与 Delivery 信封，`src/releases/` 不可变版本快照与状态机，`src/integrations/` QueryJudge/TrafficLab Webhook 与 CaseLoop 回写，`src/webhooks.ts` HMAC 验签/投递幂等，`src/signing.ts` HMAC-SHA256
+  - `packages/core/`：Hono app、Action 注册表、Auth/RBAC/Token、AES-256-GCM、Drizzle schema、SQL 迁移、Demo/REST/ES/OpenSearch 适配器、审计；`src/client.ts` 为纯共享类型与 `query_hash`；`src/rules/` 7 原语 schema/匹配/编译/冲突检测，`src/runtime/` 确定性执行内核，`src/blocklist/` 黑名单编译与 Delivery 信封，`src/releases/` 不可变版本快照与状态机，`src/integrations/` QueryJudge/TrafficLab Webhook 与 CaseLoop 回写，`src/webhooks.ts` HMAC 验签/投递幂等，`src/signing.ts` HMAC-SHA256；`src/actions/settings.ts` 提供 `tenant.getSettings` / `tenant.updateSettings`（门禁与双人审批开关），`link.testCacheInvalidation` 验证 SearchGateway 缓存失效
   - `packages/core/test/fixtures/runtime-golden-vectors.json`：7 原语、执行顺序、黑名单覆盖 pin、fallback、pin 边界、稳定排序与 6 位精度黄金向量
   - `packages/server/`：Node 宿主（Hono + better-sqlite3），`pnpm --filter @rulepilot/server start`
   - `packages/worker/`：Cloudflare Workers + D1 宿主
-  - `packages/web/`：Vue 3 + Vite 运营台基座（9 页面待 Batch 4）
+  - `packages/web/`：Vue 3 + Vite 运营台（9 页面组：`/workbench`、`/rulesets[/:id]`、`/blocklist`、`/gates`、`/approvals`、`/releases`、`/admin/connectors`、`/admin/integrations`、`/admin/tokens` + `/admin/audit`）；Pinia session store、Vue Router 登录/角色守卫、Vue I18n、`api-client` 注入、403 页面与 Standalone 降级；`src/components/` 提供 ItemCard、ItemPicker、RuleDrawer、DiffPanel、ConfirmDialog；`test/` 为 Vue Test Utils + jsdom 页面契约测试（`pnpm --filter @rulepilot/web test`）
   - `packages/api-client/`：类型化客户端（Action 目录、Delivery、错误码、Token 注入）并复用 `@rulepilot/core/client` 的 `query_hash`；`packages/cli/`（`rp`）覆盖草稿/校验/模拟/门禁/发布/审批/回滚/黑名单；`packages/mcp/`（`rulepilot-mcp`）提供 8 工具与 stdio/HTTP JSON-RPC
   - `scripts/check-client-boundary.mjs` + `scripts/test/` + `scripts/fixtures/`：禁止 `web`/`cli`/`mcp` 绕过 `api-client` 直连 `core` 服务端实现
-- **环境变量**：`RULEPILOT_ENCRYPTION_KEY`（必需，解码后 32 字节，base64/hex/raw）、`RULEPILOT_DB_PATH`（默认 `./data/rulepilot.db`）、`RULEPILOT_PUBLIC_BASE_URL`（QueryJudge 回调地址前缀，默认 `http://localhost:8787`）、`PORT`（默认 `8787`）。
+- **环境变量**：`RULEPILOT_ENCRYPTION_KEY`（必需，解码后 32 字节，base64/hex/raw）、`RULEPILOT_DB_PATH`（默认 `./data/rulepilot.db`）、`RULEPILOT_PUBLIC_BASE_URL`（QueryJudge 回调地址前缀，默认 `http://localhost:8787`）、`PORT`（默认 `8787`）、`VITE_API_BASE_URL`（Web 构建/开发时后端地址，默认同源）。
 - **常用构建与测试命令**：
-  - `pnpm install` / `pnpm test`（全 workspace + 边界夹具测试 + 规则引擎黄金向量）
+  - `pnpm install` / `pnpm test`（全 workspace + 边界夹具测试 + 规则引擎黄金向量 + Web 页面契约测试）
   - `pnpm -r test` / `pnpm -r typecheck` / `pnpm check:client-boundary` / `pnpm build:web`
+  - `pnpm --filter @rulepilot/web test`（Vue Test Utils + jsdom：workbench、rulesets、blocklist、gates/approvals、releases、admin、角色与降级）
   - `openspec validate rulepilot-mvp --strict`（规格只读校验）
 
 ---

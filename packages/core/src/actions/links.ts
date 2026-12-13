@@ -1,10 +1,13 @@
 import { z } from 'zod';
-import type { ActionRegistry } from './registry.js';
+import type { ActionContext, ActionRegistry } from './registry.js';
+import { appendAudit } from './audit.js';
+import { getActiveBlocklistEnvelope } from '../blocklist/delivery.js';
 import type { Database } from '../db/types.js';
 import type { Encryption } from '../crypto.js';
 import { AppError, invalidParams, notFound } from '../errors.js';
 import { randomId } from '../ids.js';
 import { assertEndpoint } from '../connectors/rest-json.js';
+import { searchlabSignature } from '../signing.js';
 
 const LINK_TYPES = ['caseloop', 'queryjudge', 'trafficlab', 'searchgateway'] as const;
 type LinkType = (typeof LINK_TYPES)[number];
@@ -270,6 +273,89 @@ export function registerLinkActions(registry: ActionRegistry): void {
         [result.status, result.last_checked_at, ctx.now.toISOString(), input.id, ctx.tenantId],
       );
       return { id: input.id, ...result };
+    },
+  });
+
+  registry.register({
+    name: 'link.testCacheInvalidation',
+    roles: ['tenant_admin'],
+    requiresHuman: true,
+    input: z.object({}),
+    async handler(_input, ctx) {
+      const link = await ctx.db.get<LinkRow>(
+        "select * from sister_links where tenant_id = ? and type = 'searchgateway' and enabled = 1 limit 1",
+        [ctx.tenantId],
+      );
+      if (!link) {
+        throw new AppError(
+          'integration_not_configured',
+          409,
+          'SearchGateway link is not configured',
+        );
+      }
+      const blocklist = await getActiveBlocklistEnvelope(ctx.db, ctx.tenantId, ctx.now);
+      const deliveryId = randomId('whd');
+      const body = JSON.stringify({
+        event: 'blocklist.updated',
+        blocklist_version: blocklist.blocklist_version,
+        published_at: ctx.now.toISOString(),
+      });
+      const secret = link.token_encrypted
+        ? requireEncryption(ctx.encryption).decrypt(link.token_encrypted)
+        : '';
+      const url = `${link.endpoint.replace(/\/+$/, '')}/internal/cache/invalidate`;
+      const startedAt = Date.now();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      let ok = false;
+      let httpStatus = 0;
+      let error: string | undefined;
+      try {
+        const response = await (ctx.fetchImpl ?? fetch)(url, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-searchlab-signature': searchlabSignature(secret, body),
+            'x-searchlab-delivery-id': deliveryId,
+          },
+          body,
+          signal: controller.signal,
+        });
+        httpStatus = response.status;
+        ok = response.ok;
+        if (!response.ok) error = `Gateway responded ${response.status}`;
+      } catch (caught) {
+        const name = (caught as { name?: string } | undefined)?.name;
+        error = name === 'AbortError' ? 'Gateway invalidation timed out' : 'Gateway invalidation failed';
+      } finally {
+        clearTimeout(timeout);
+      }
+      const latencyMs = Math.max(0, Date.now() - startedAt);
+      await appendAudit(ctx.db, {
+        tenantId: ctx.tenantId,
+        actorType: ctx.actor.type,
+        actorId: ctx.actor.id,
+        action: 'link.cache_invalidation_tested',
+        targetType: 'link',
+        targetId: link.id,
+        detail: {
+          blocklist_version: blocklist.blocklist_version,
+          delivery_id: deliveryId,
+          http_status: httpStatus,
+          latency_ms: latencyMs,
+          ok,
+          ...(error ? { error } : {}),
+        },
+        now: ctx.now,
+      });
+      return {
+        ok,
+        http_status: httpStatus,
+        blocklist_version: blocklist.blocklist_version,
+        latency_ms: latencyMs,
+        delivery_id: deliveryId,
+        ...(error ? { error } : {}),
+      };
     },
   });
 }

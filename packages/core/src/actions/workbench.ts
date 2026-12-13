@@ -19,7 +19,7 @@ import {
 } from '../rules/store.js';
 import { executeRuleset } from '../runtime/engine.js';
 
-const WORKBENCH_ROLES = ['tenant_admin', 'approver', 'operator'] as const;
+const WORKBENCH_ROLES = ['tenant_admin', 'approver', 'operator', 'safety_operator'] as const;
 
 interface ConnectorRow {
   id: string;
