@@ -60,6 +60,9 @@ importers:
       '@rulepilot/api-client':
         specifier: workspace:*
         version: link:../api-client
+      '@rulepilot/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/server:
     dependencies:

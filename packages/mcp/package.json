@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@rulepilot/api-client": "workspace:*"
+    "@rulepilot/api-client": "workspace:*",
+    "@rulepilot/core": "workspace:*"
   }
 }

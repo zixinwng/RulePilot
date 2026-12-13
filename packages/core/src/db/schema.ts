@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 export const tenants = sqliteTable('tenants', {
@@ -183,5 +183,72 @@ export const globalBlocklistReleases = sqliteTable(
   },
   (table) => [
     uniqueIndex('global_blocklist_releases_tenant_seq_unique').on(table.tenantId, table.seq),
+  ],
+);
+
+export const rulesetReleases = sqliteTable(
+  'ruleset_releases',
+  {
+    rulesetVersion: text('ruleset_version').notNull(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    rulesetId: text('ruleset_id')
+      .notNull()
+      .references(() => ruleSets.id),
+    seq: integer('seq').notNull(),
+    target: text('target').notNull().default('production'),
+    status: text('status').notNull(),
+    compiledPayloadJson: text('compiled_payload_json').notNull(),
+    conflictSummaryJson: text('conflict_summary_json').notNull().default('{}'),
+    previewSnapshotJson: text('preview_snapshot_json'),
+    gateRunId: text('gate_run_id'),
+    gateMode: text('gate_mode'),
+    gateVerdict: text('gate_verdict'),
+    gateResultJson: text('gate_result_json'),
+    gateAttempts: integer('gate_attempts').notNull().default(0),
+    linkedExperimentId: text('linked_experiment_id'),
+    approvalStatus: text('approval_status').notNull().default('none'),
+    approvalRequestedBy: text('approval_requested_by'),
+    approvedBy: text('approved_by'),
+    publishedBy: text('published_by'),
+    createdAt: text('created_at').notNull(),
+    publishedAt: text('published_at'),
+    rolledBackAt: text('rolled_back_at'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.rulesetVersion] }),
+    uniqueIndex('ruleset_releases_tenant_ruleset_seq_unique').on(
+      table.tenantId,
+      table.rulesetId,
+      table.seq,
+    ),
+  ],
+);
+
+export const webhookDeliveries = sqliteTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    direction: text('direction').notNull(),
+    source: text('source').notNull(),
+    deliveryId: text('delivery_id').notNull(),
+    event: text('event').notNull(),
+    payloadSha256: text('payload_sha256').notNull(),
+    status: text('status').notNull(),
+    attempts: integer('attempts').notNull().default(1),
+    lastError: text('last_error'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('webhook_deliveries_unique').on(
+      table.tenantId,
+      table.source,
+      table.direction,
+      table.deliveryId,
+    ),
   ],
 );

@@ -80,49 +80,49 @@
 
 ### 3.1 版本与状态机
 
-- [ ] 3.1.1 先写版本快照测试：`rp-<slug>-v<seq>`、单调递增、重复版本 409、内容不可变、编译规则排序。
-- [ ] 3.1.2 实现 `ruleset_releases`、编译快照、`seq` 分配与不可变约束。
-- [ ] 3.1.3 先写状态机迁移矩阵测试（合法 8 条 + 非法迁移 409 `invalid_transition`），覆盖 `draft`/`pending_approval`/`published_experiment`/`active`/`superseded`/`rolled_back`。
-- [ ] 3.1.4 实现状态机、`release.create/publish/requestApproval/approve/reject` 与迁移审计。
-- [ ] 3.1.5 先写审批测试：双人审批、自批 403 `self_approval_forbidden`、Agent Token 拒绝、单步生产策略、`gate_not_passed`。
-- [ ] 3.1.6 实现审批策略、租户开关与生产发布守卫。
-- [ ] 3.1.7 先写回滚测试：回滚到 `superseded`/历史 active、当前版本 `rolled_back`、目标重新 `active`、无目标 409、operator 403。
-- [ ] 3.1.8 实现 `release.rollback`、指针更新与审计。
+- [x] 3.1.1 先写版本快照测试：`rp-<slug>-v<seq>`、单调递增、重复版本 409、内容不可变、编译规则排序。
+- [x] 3.1.2 实现 `ruleset_releases`、编译快照、`seq` 分配与不可变约束。
+- [x] 3.1.3 先写状态机迁移矩阵测试（合法 8 条 + 非法迁移 409 `invalid_transition`），覆盖 `draft`/`pending_approval`/`published_experiment`/`active`/`superseded`/`rolled_back`。
+- [x] 3.1.4 实现状态机、`release.create/publish/requestApproval/approve/reject` 与迁移审计。
+- [x] 3.1.5 先写审批测试：双人审批、自批 403 `self_approval_forbidden`、Agent Token 拒绝、单步生产策略、`gate_not_passed`。
+- [x] 3.1.6 实现审批策略、租户开关与生产发布守卫。
+- [x] 3.1.7 先写回滚测试：回滚到 `superseded`/历史 active、当前版本 `rolled_back`、目标重新 `active`、无目标 409、operator 403。
+- [x] 3.1.8 实现 `release.rollback`、指针更新与审计。
 
 ### 3.2 QueryJudge 门禁
 
-- [ ] 3.2.1 先写 QJ 客户端测试：请求字段/阈值/`source_ref`/`queries[]` 映射（`item_id`→`product_id`）、`fast_llm`/`hybrid_async`、`refreshGate` 拉取、`llm_calibration_required`、未配置 409。
-- [ ] 3.2.2 实现 `release.submitGate`、`release.refreshGate`、`gate_run_id` 持久化与错误透出。
-- [ ] 3.2.3 先写 `/v1/webhooks/queryjudge` 测试：标准/兼容签名头、幂等、`gate.completed`、`gate_verdict`/metrics 更新、错误签名 401。
-- [ ] 3.2.4 实现 QueryJudge Webhook 与不可变审计。
+- [x] 3.2.1 先写 QJ 客户端测试：请求字段/阈值/`source_ref`/`queries[]` 映射（`item_id`→`product_id`）、`fast_llm`/`hybrid_async`、`refreshGate` 拉取、`llm_calibration_required`、未配置 409。
+- [x] 3.2.2 实现 `release.submitGate`、`release.refreshGate`、`gate_run_id` 持久化与错误透出。
+- [x] 3.2.3 先写 `/v1/webhooks/queryjudge` 测试：标准/兼容签名头、幂等、`gate.completed`、`gate_verdict`/metrics 更新、错误签名 401。
+- [x] 3.2.4 实现 QueryJudge Webhook 与不可变审计。
 
 ### 3.3 TrafficLab 与 CaseLoop
 
-- [ ] 3.3.1 先写 `/v1/webhooks/trafficlab` 测试：三类验签头、`rollout` 晋升、`rollback` 回退、`human_confirmed:false` 忽略、非终态忽略、`all_decisions`、未知版本 ignored、重复 delivery 幂等。
-- [ ] 3.3.2 实现 TrafficLab 结论消费、版本状态迁移与回退指针。
-- [ ] 3.3.3 先写 CaseLoop 集成测试：clusters 列表/详情代理分页、未配置 409、出站 `ruleset.published`/`ruleset.rolled_back` 字段与签名、失败不回滚。
-- [ ] 3.3.4 实现 `caseloop.listClusters/getCluster` 与出站 best-effort 通知。
+- [x] 3.3.1 先写 `/v1/webhooks/trafficlab` 测试：三类验签头、`rollout` 晋升、`rollback` 回退、`human_confirmed:false` 忽略、非终态忽略、`all_decisions`、未知版本 ignored、重复 delivery 幂等。
+- [x] 3.3.2 实现 TrafficLab 结论消费、版本状态迁移与回退指针。
+- [x] 3.3.3 先写 CaseLoop 集成测试：clusters 列表/详情代理分页、未配置 409、出站 `ruleset.published`/`ruleset.rolled_back` 字段与签名、失败不回滚。
+- [x] 3.3.4 实现 `caseloop.listClusters/getCluster` 与出站 best-effort 通知。
 
 ### 3.4 Webhook 基础设施
 
-- [ ] 3.4.1 先写 `webhook_deliveries` 测试：入站/出站记录、唯一键、7 天保留、重复投递 200 无副作用、payload 哈希。
-- [ ] 3.4.2 实现共享 HMAC-SHA256 工具、delivery 存储与 outbound 审计。
+- [x] 3.4.1 先写 `webhook_deliveries` 测试：入站/出站记录、唯一键、7 天保留、重复投递 200 无副作用、payload 哈希。
+- [x] 3.4.2 实现共享 HMAC-SHA256 工具、delivery 存储与 outbound 审计。
 
 ### 3.5 Delivery API
 
-- [ ] 3.5.1 先写 ruleset Delivery 测试：`GET /v1/delivery/rulesets/:ruleset_version`、`active?ruleset_id` / `ruleset_slug` 别名、`GET /v1/delivery/rulesets?status=published_experiment,active`、`schema_version: "2.0"` 编译信封、ETag/304、缓存头、`Vary: Authorization`/租户隔离、`delivery:read`、404。
-- [ ] 3.5.2 实现三个 ruleset Delivery 端点（版本/active 含 `ruleset_slug` 别名、版本列表、immutable/max-age=60、`Vary: Authorization`）。
-- [ ] 3.5.3 先写 blocklist Delivery 测试：`schema_version: "2.0"` 信封、`blocked_queries[{entry_id,mode,pattern}]`、`blocked_items`/`blocked_categories`/`blocked_shops`、`gb-v0` 空集合、ETag、`max-age=5`、`Vary`、无审计字段。
-- [ ] 3.5.4 实现 `GET /v1/delivery/blocklist/active`。
+- [x] 3.5.1 先写 ruleset Delivery 测试：`GET /v1/delivery/rulesets/:ruleset_version`、`active?ruleset_id` / `ruleset_slug` 别名、`GET /v1/delivery/rulesets?status=published_experiment,active`、`schema_version: "2.0"` 编译信封、ETag/304、缓存头、`Vary: Authorization`/租户隔离、`delivery:read`、404。
+- [x] 3.5.2 实现三个 ruleset Delivery 端点（版本/active 含 `ruleset_slug` 别名、版本列表、immutable/max-age=60、`Vary: Authorization`）。
+- [x] 3.5.3 先写 blocklist Delivery 测试：`schema_version: "2.0"` 信封、`blocked_queries[{entry_id,mode,pattern}]`、`blocked_items`/`blocked_categories`/`blocked_shops`、`gb-v0` 空集合、ETag、`max-age=5`、`Vary`、无审计字段。
+- [x] 3.5.4 实现 `GET /v1/delivery/blocklist/active`。
 
 ### 3.6 Clients、CLI 与 MCP
 
-- [ ] 3.6.1 先写 `api-client` 类型/请求测试：Action 目录、Delivery、错误码、Token 注入。
-- [ ] 3.6.2 实现 `packages/api-client` 并接入 `web`/`cli`/`mcp`。
-- [ ] 3.6.3 先写 `rp` CLI 测试：草稿、校验、模拟、提交门禁、发布 TrafficLab、申请生产审批、回滚、黑名单。
-- [ ] 3.6.4 实现 `packages/cli`（`rp`）并接入 API Token。
-- [ ] 3.6.5 先写 `rulepilot-mcp` 工具契约测试：8 个工具（list_clusters、draft_rule、validate_conflicts、simulate、submit_qj_gate、publish_experiment、request_production_approval、rollback）及 Agent 禁止生产发布/审批/生产回滚。
-- [ ] 3.6.6 实现 `packages/mcp` stdio/HTTP Server 与工具 schema。
+- [x] 3.6.1 先写 `api-client` 类型/请求测试：Action 目录、Delivery、错误码、Token 注入。
+- [x] 3.6.2 实现 `packages/api-client` 并接入 `web`/`cli`/`mcp`。
+- [x] 3.6.3 先写 `rp` CLI 测试：草稿、校验、模拟、提交门禁、发布 TrafficLab、申请生产审批、回滚、黑名单。
+- [x] 3.6.4 实现 `packages/cli`（`rp`）并接入 API Token。
+- [x] 3.6.5 先写 `rulepilot-mcp` 工具契约测试：8 个工具（list_clusters、draft_rule、validate_conflicts、simulate、submit_qj_gate、publish_experiment、request_production_approval、rollback）及 Agent 禁止生产发布/审批/生产回滚。
+- [x] 3.6.6 实现 `packages/mcp` stdio/HTTP Server 与工具 schema。
 
 ## Batch 4 — 9 页面可视化运营台
 

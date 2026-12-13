@@ -14,6 +14,31 @@ export {
 export { AppError } from './errors.js';
 export type { Actor, Role, Scope } from './auth/types.js';
 export { ROLES, SCOPES } from './auth/types.js';
+export {
+  RELEASE_STATUSES,
+  RELEASE_TARGETS,
+  ALLOWED_TRANSITIONS,
+  findRelease,
+  listReleases,
+  findActiveRelease,
+  mapRelease,
+  type ReleaseRow,
+  type ReleaseStatus,
+  type ReleaseTarget,
+} from './releases/store.js';
+export {
+  verifySearchlabSignature,
+  beginInboundDelivery,
+  sendOutboundWebhook,
+  WEBHOOK_DELIVERY_RETENTION_DAYS,
+  type WebhookDeliveryRow,
+} from './webhooks.js';
+export {
+  processQueryJudgeWebhook,
+  processTrafficLabWebhook,
+  type WebhookResult,
+} from './integrations/webhook-handlers.js';
+export { notifyCaseLoop } from './integrations/caseloop.js';
 export { createAdapter } from './connectors/index.js';
 export type {
   SearchRequest,

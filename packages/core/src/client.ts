@@ -1,6 +1,7 @@
 import type { Role, Scope } from './auth/types.js';
 
 export { normalizeQuery, queryHash } from './query-hash.js';
+export type { Role, Scope } from './auth/types.js';
 
 export const ACTION_NAMES = [
   'connector.create',
@@ -39,6 +40,18 @@ export const ACTION_NAMES = [
   'blocklist.versions',
   'workbench.searchPreview',
   'workbench.itemSearch',
+  'release.create',
+  'release.list',
+  'release.get',
+  'release.publish',
+  'release.requestApproval',
+  'release.approve',
+  'release.reject',
+  'release.rollback',
+  'release.submitGate',
+  'release.refreshGate',
+  'caseloop.listClusters',
+  'caseloop.getCluster',
 ] as const;
 
 export type ActionName = (typeof ACTION_NAMES)[number];
@@ -73,6 +86,17 @@ export const ERROR_CODES = [
   'invalid_credentials',
   'upstream_error',
   'internal_error',
+  'duplicate_ruleset_version',
+  'invalid_transition',
+  'approval_required',
+  'self_approval_forbidden',
+  'gate_not_passed',
+  'gate_not_submitted',
+  'llm_calibration_required',
+  'invalid_signature',
+  'no_active_release',
+  'release_not_found',
+  'no_rollback_target',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

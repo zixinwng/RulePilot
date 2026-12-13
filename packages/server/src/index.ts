@@ -11,6 +11,7 @@ export interface ServerOptions {
   encryptionKey?: string;
   fetchImpl?: typeof fetch;
   port?: number;
+  publicBaseUrl?: string;
 }
 
 export interface ServerHandle {
@@ -30,6 +31,7 @@ export async function createServerApp(options: ServerOptions = {}): Promise<Serv
     db: handle.db,
     encryptionKey: options.encryptionKey ?? process.env.RULEPILOT_ENCRYPTION_KEY ?? '',
     fetchImpl: options.fetchImpl,
+    publicBaseUrl: options.publicBaseUrl ?? process.env.RULEPILOT_PUBLIC_BASE_URL,
   });
   return { app, close: () => handle.close() };
 }

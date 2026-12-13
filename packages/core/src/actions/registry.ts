@@ -10,6 +10,7 @@ export interface ActionRuntime {
   now: Date;
   encryption?: Encryption;
   fetchImpl?: typeof fetch;
+  publicBaseUrl?: string;
 }
 
 export interface ActionContext extends ActionRuntime {

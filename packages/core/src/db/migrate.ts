@@ -177,6 +177,61 @@ CREATE TABLE IF NOT EXISTS global_blocklist_releases (
   PRIMARY KEY (tenant_id, blocklist_version),
   UNIQUE (tenant_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS ruleset_releases (
+  ruleset_version TEXT NOT NULL,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  ruleset_id TEXT NOT NULL REFERENCES rule_sets(id),
+  seq INTEGER NOT NULL,
+  target TEXT NOT NULL DEFAULT 'production',
+  status TEXT NOT NULL,
+  compiled_payload_json TEXT NOT NULL,
+  conflict_summary_json TEXT NOT NULL DEFAULT '{}',
+  preview_snapshot_json TEXT,
+  gate_run_id TEXT,
+  gate_mode TEXT,
+  gate_verdict TEXT,
+  gate_result_json TEXT,
+  gate_attempts INTEGER NOT NULL DEFAULT 0,
+  linked_experiment_id TEXT,
+  approval_status TEXT NOT NULL DEFAULT 'none',
+  approval_requested_by TEXT,
+  approved_by TEXT,
+  published_by TEXT,
+  created_at TEXT NOT NULL,
+  published_at TEXT,
+  rolled_back_at TEXT,
+  PRIMARY KEY (tenant_id, ruleset_version),
+  UNIQUE (tenant_id, ruleset_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS ruleset_releases_tenant_status_idx
+ON ruleset_releases (tenant_id, status, created_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS ruleset_releases_immutable_content
+BEFORE UPDATE OF ruleset_version, ruleset_id, seq, compiled_payload_json, created_at
+ON ruleset_releases
+BEGIN
+  SELECT RAISE(ABORT, 'ruleset_releases content is immutable');
+END;
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  direction TEXT NOT NULL,
+  source TEXT NOT NULL,
+  delivery_id TEXT NOT NULL,
+  event TEXT NOT NULL,
+  payload_sha256 TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (tenant_id, source, direction, delivery_id)
+);
+
+CREATE INDEX IF NOT EXISTS webhook_deliveries_tenant_created_idx
+ON webhook_deliveries (tenant_id, created_at DESC);
 `;
 
 export async function runMigrations(db: Database): Promise<void> {

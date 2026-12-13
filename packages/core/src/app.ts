@@ -11,7 +11,16 @@ import { registerRulesetActions } from './actions/rulesets.js';
 import { registerRuleActions } from './actions/rules.js';
 import { registerBlocklistActions } from './actions/blocklist.js';
 import { registerWorkbenchActions } from './actions/workbench.js';
+import { registerReleaseActions } from './actions/releases.js';
+import { registerGateActions } from './actions/gates.js';
+import { registerCaseLoopActions } from './actions/caseloop.js';
 import { appendAudit } from './actions/audit.js';
+import { getActiveBlocklistEnvelope } from './blocklist/delivery.js';
+import {
+  processQueryJudgeWebhook,
+  processTrafficLabWebhook,
+} from './integrations/webhook-handlers.js';
+import type { ReleaseRow } from './releases/store.js';
 import { hashPassword, verifyPassword } from './auth/password.js';
 import type { Actor, Role, Scope } from './auth/types.js';
 import { createEncryption, type Encryption } from './crypto.js';
@@ -82,6 +91,7 @@ export interface AppDependencies {
   now?: () => Date;
   sessionTtlMs?: number;
   secureCookies?: boolean;
+  publicBaseUrl?: string;
 }
 
 interface AppVariables {
@@ -187,6 +197,9 @@ export function createApp(deps: AppDependencies): Hono {
   registerRuleActions(registry);
   registerBlocklistActions(registry);
   registerWorkbenchActions(registry);
+  registerReleaseActions(registry);
+  registerGateActions(registry);
+  registerCaseLoopActions(registry);
 
   const setSessionCookie = (c: Context, token: string) => {
     setCookie(c, COOKIE_NAME, token, {
@@ -460,6 +473,175 @@ export function createApp(deps: AppDependencies): Hono {
     });
   });
 
+  const deliveryActor = async (c: Context): Promise<Actor> => {
+    const { actor } = await resolveActor(
+      db,
+      c.req.header('authorization'),
+      getCookie(c, COOKIE_NAME),
+      now(),
+    );
+    if (!actor) throw new AppError('unauthorized', 401, 'Authentication required');
+    if (actor.type !== 'token') {
+      throw new AppError('forbidden_scope', 403, 'Delivery API requires a scoped API token');
+    }
+    if (!(actor.scopes ?? []).includes('delivery:read')) {
+      throw new AppError('forbidden_scope', 403, 'Token scope does not permit this action');
+    }
+    return actor;
+  };
+
+  const deliveryHeaders = (etag: string, maxAge: number, immutable = false) => ({
+    ETag: etag,
+    Vary: 'Authorization',
+    'Cache-Control': `private, max-age=${maxAge}${immutable ? ', immutable' : ''}`,
+  });
+
+  const deliveryEtag = (value: string) => `"${sha256Hex(value)}"`;
+
+  const parseEnvelope = (row: ReleaseRow): Record<string, unknown> => {
+    let compiled: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(row.compiled_payload_json) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        compiled = parsed as Record<string, unknown>;
+      }
+    } catch {
+      compiled = {};
+    }
+    return { ...compiled, status: row.status };
+  };
+
+  const activeReleaseFor = async (rulesetId: string, tenantId: string) => {
+    const ruleset = await db.get<{ id: string; active_ruleset_version: string | null }>(
+      'select id, active_ruleset_version from rule_sets where id = ? and tenant_id = ?',
+      [rulesetId, tenantId],
+    );
+    if (!ruleset?.active_ruleset_version) return null;
+    const row = await db.get<ReleaseRow>(
+      'select * from ruleset_releases where tenant_id = ? and ruleset_version = ?',
+      [tenantId, ruleset.active_ruleset_version],
+    );
+    return row && row.status === 'active' ? row : null;
+  };
+
+  app.post('/v1/webhooks/trafficlab', async (c) => {
+    const raw = await c.req.text();
+    const result = await processTrafficLabWebhook(
+      { db, now: now(), encryption, fetchImpl: deps.fetchImpl },
+      (name) => c.req.header(name),
+      raw,
+    );
+    return c.json(result.body, result.status as ContentfulStatusCode);
+  });
+
+  app.post('/v1/webhooks/queryjudge', async (c) => {
+    const raw = await c.req.text();
+    const result = await processQueryJudgeWebhook(
+      { db, now: now(), encryption, fetchImpl: deps.fetchImpl },
+      (name) => c.req.header(name),
+      raw,
+    );
+    return c.json(result.body, result.status as ContentfulStatusCode);
+  });
+
+  app.get('/v1/delivery/rulesets/active', async (c) => {
+    const actor = await deliveryActor(c);
+    const rulesetId = c.req.query('ruleset_id');
+    const rulesetSlug = c.req.query('ruleset_slug');
+    if (!rulesetId && !rulesetSlug) {
+      throw new AppError('invalid_params', 400, 'ruleset_id or ruleset_slug is required');
+    }
+    const ruleset = await db.get<{ id: string }>(
+      rulesetId
+        ? 'select id from rule_sets where id = ? and tenant_id = ?'
+        : 'select id from rule_sets where slug = ? and tenant_id = ?',
+      [rulesetId ?? rulesetSlug, actor.tenantId],
+    );
+    const release = ruleset ? await activeReleaseFor(ruleset.id, actor.tenantId) : null;
+    if (!release) {
+      throw new AppError('no_active_release', 404, 'No active release for this Rule Set');
+    }
+    const envelope = parseEnvelope(release);
+    const etag = deliveryEtag(`${release.ruleset_version}:${release.compiled_payload_json}`);
+    const headers = deliveryHeaders(etag, 60);
+    if (c.req.header('if-none-match') === etag) {
+      return c.body(null, 304, headers);
+    }
+    return c.json(envelope, 200, headers);
+  });
+
+  app.get('/v1/delivery/rulesets', async (c) => {
+    const actor = await deliveryActor(c);
+    const rawStatus = c.req.query('status');
+    const requested = rawStatus
+      ? rawStatus
+          .split(',')
+          .map((status) => status.trim())
+          .filter(Boolean)
+      : ['published_experiment', 'active'];
+    const allowed = new Set(['published_experiment', 'active']);
+    if (requested.length === 0 || requested.some((status) => !allowed.has(status))) {
+      throw new AppError('invalid_params', 400, 'status must be published_experiment or active', {
+        fieldErrors: { status: ['Allowed: published_experiment, active'] },
+      });
+    }
+    const placeholders = requested.map(() => '?').join(', ');
+    const rows = await db.all<ReleaseRow & { ruleset_slug: string }>(
+      `select r.*, s.slug as ruleset_slug
+         from ruleset_releases r
+         join rule_sets s on s.id = r.ruleset_id and s.tenant_id = r.tenant_id
+        where r.tenant_id = ? and r.status in (${placeholders})
+        order by r.created_at desc, r.seq desc`,
+      [actor.tenantId, ...requested],
+    );
+    const items = rows.map((row) => ({
+      ruleset_id: row.ruleset_id,
+      ruleset_slug: row.ruleset_slug,
+      ruleset_version: row.ruleset_version,
+      status: row.status,
+      created_at: row.created_at,
+    }));
+    const etag = deliveryEtag(JSON.stringify(items));
+    const headers = deliveryHeaders(etag, 60);
+    if (c.req.header('if-none-match') === etag) {
+      return c.body(null, 304, headers);
+    }
+    return c.json({ items }, 200, headers);
+  });
+
+  app.get('/v1/delivery/rulesets/:ruleset_version', async (c) => {
+    const actor = await deliveryActor(c);
+    const rulesetVersion = c.req.param('ruleset_version');
+    const release = await db.get<ReleaseRow>(
+      'select * from ruleset_releases where tenant_id = ? and ruleset_version = ?',
+      [actor.tenantId, rulesetVersion],
+    );
+    if (
+      !release ||
+      (release.status !== 'active' && release.status !== 'published_experiment')
+    ) {
+      throw new AppError('release_not_found', 404, 'Ruleset release not found');
+    }
+    const envelope = parseEnvelope(release);
+    const etag = deliveryEtag(`${release.ruleset_version}:${release.compiled_payload_json}`);
+    const headers = deliveryHeaders(etag, 31536000, true);
+    if (c.req.header('if-none-match') === etag) {
+      return c.body(null, 304, headers);
+    }
+    return c.json(envelope, 200, headers);
+  });
+
+  app.get('/v1/delivery/blocklist/active', async (c) => {
+    const actor = await deliveryActor(c);
+    const envelope = await getActiveBlocklistEnvelope(db, actor.tenantId, now());
+    const etag = deliveryEtag(JSON.stringify(envelope));
+    const headers = deliveryHeaders(etag, 5);
+    if (c.req.header('if-none-match') === etag) {
+      return c.body(null, 304, headers);
+    }
+    return c.json(envelope, 200, headers);
+  });
+
   app.post('/api/actions/:name', async (c) => {
     const actor = await authActor(c);
     const name = c.req.param('name');
@@ -469,6 +651,7 @@ export function createApp(deps: AppDependencies): Hono {
       now: now(),
       encryption,
       fetchImpl: deps.fetchImpl,
+      publicBaseUrl: deps.publicBaseUrl ?? 'http://localhost:8787',
     });
     const status = name.endsWith('.create') ? 201 : 200;
     return c.json({ data: result }, status as ContentfulStatusCode);
