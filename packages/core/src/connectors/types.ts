@@ -42,13 +42,17 @@ export type ConnectionTarget = ConnectorConfig;
 
 export interface SearchAdapter {
   search: (request: SearchRequest) => Promise<SearchResponse>;
+  /** Optional local metadata lookup used by sandbox pin/fallback resolution. */
+  resolveItemIds?: (itemIds: string[]) => Promise<SearchItem[]>;
 }
 
 export interface AdapterOptions {
   fetchImpl?: typeof fetch;
 }
 
-export function normalizeSearchRequest(input: Partial<SearchRequest> & { query?: string }): SearchRequest {
+export function normalizeSearchRequest(
+  input: Partial<SearchRequest> & { query?: string },
+): SearchRequest {
   return {
     query: input.query ?? '',
     top_k: input.top_k ?? 20,

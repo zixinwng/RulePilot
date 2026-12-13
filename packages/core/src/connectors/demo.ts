@@ -118,7 +118,9 @@ export function demoAdapter(): SearchAdapter {
       const tokens = tokenize(request.query);
       const excluded = new Set(request.exclude_item_ids);
       const scored = DEMO_CATALOG.filter((item) => !excluded.has(item.item_id)).map((item) => {
-        const haystack = `${item.title} ${item.category} ${item.brand}`.normalize('NFKC').toLowerCase();
+        const haystack = `${item.title} ${item.category} ${item.brand}`
+          .normalize('NFKC')
+          .toLowerCase();
         let score = 0;
         for (const token of tokens) {
           if (haystack.includes(token)) score += token.length;
@@ -148,6 +150,22 @@ export function demoAdapter(): SearchAdapter {
       }));
 
       return { total: filtered.length, took_ms: 0, items };
+    },
+    async resolveItemIds(ids: string[]) {
+      const wanted = new Set(ids);
+      return DEMO_CATALOG.filter((entry) => wanted.has(entry.item_id)).map((entry, index) => ({
+        item_id: entry.item_id,
+        title: entry.title,
+        score: 0,
+        rank: index + 1,
+        category: entry.category,
+        brand: entry.brand,
+        shop_id: entry.shop_id,
+        price: entry.price,
+        image_url: `https://demo.rulepilot.local/${entry.item_id}.png`,
+        attributes: { ...entry.attributes },
+        raw: { source: 'demo', ...entry },
+      }));
     },
   };
 }

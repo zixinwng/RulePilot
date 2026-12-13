@@ -1,0 +1,555 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-13T00:00:00.000Z",
+  "now": "2026-12-13T00:00:00.000Z",
+  "cases": [
+    {
+      "name": "stable-tie-preserves-upstream-rank",
+      "request": { "query": "shoe", "top_k": 3 },
+      "upstream": {
+        "shoe": [
+          { "item_id": "a", "score": 10 },
+          { "item_id": "b", "score": 10 },
+          { "item_id": "c", "score": 9 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 3,
+        "items": [
+          { "item_id": "a", "score": 10 },
+          { "item_id": "b", "score": 10 },
+          { "item_id": "c", "score": 9 }
+        ],
+        "effective_query": "shoe",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "rewrite-replaces-upstream-query",
+      "request": { "query": "iphone16pro", "top_k": 2 },
+      "rules": [
+        {
+          "rule_id": "rul_rewrite",
+          "type": "rewrite",
+          "match": { "mode": "exact", "pattern": "iphone16pro" },
+          "payload": { "target_query": "iphone 16 pro" }
+        }
+      ],
+      "upstream": {
+        "iphone 16 pro": [
+          { "item_id": "p16", "score": 5 },
+          { "item_id": "case", "score": 4 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 2,
+        "items": [
+          { "item_id": "p16", "score": 5 },
+          { "item_id": "case", "score": 4 }
+        ],
+        "effective_query": "iphone 16 pro",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "connector_query"
+      }
+    },
+    {
+      "name": "synonym-two-way-merges-expansions",
+      "request": { "query": "iphone 16", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_synonym",
+          "type": "synonym",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "direction": "two_way", "terms": ["iphone 16", "苹果16"] }
+        }
+      ],
+      "upstream": {
+        "iphone 16": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ],
+        "苹果16": [{ "item_id": "c", "score": 4.5 }]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 3,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "c", "score": 4.5 },
+          { "item_id": "b", "score": 4 }
+        ],
+        "effective_query": "iphone 16",
+        "expanded_queries": ["苹果16"],
+        "warnings": [],
+        "simulated_mode": "connector_query"
+      }
+    },
+    {
+      "name": "synonym-one-way-does-not-reverse",
+      "request": { "query": "苹果16", "top_k": 2 },
+      "rules": [
+        {
+          "rule_id": "rul_synonym",
+          "type": "synonym",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "direction": "one_way", "terms": ["iphone 16", "苹果16"] }
+        }
+      ],
+      "upstream": { "苹果16": [{ "item_id": "a", "score": 5 }] },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 5 }],
+        "effective_query": "苹果16",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "boost-multiply-raises-score",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_boost",
+          "type": "boost",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["a"],
+            "categories": [],
+            "brands": ["Apple"],
+            "attr_match": {},
+            "mode": "multiply",
+            "multiplier": 2.5
+          }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 2, "brand": "Apple" },
+          { "item_id": "b", "score": 4, "brand": "Other" }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 2,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "bury-demote-to-bottom",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_bury",
+          "type": "bury",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["b", "c"],
+            "categories": [],
+            "brands": ["Apple"],
+            "attr_match": {},
+            "mode": "demote_to_bottom"
+          }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 5, "brand": "Other" },
+          { "item_id": "b", "score": 9, "brand": "Apple" },
+          { "item_id": "c", "score": 8, "brand": "Apple" }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 3,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 9 },
+          { "item_id": "c", "score": 8 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "block-runs-before-boost",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_block",
+          "type": "block",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "item_ids": ["b"], "categories": [], "shops": [], "attr_match": {} }
+        },
+        {
+          "rule_id": "rul_boost",
+          "type": "boost",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["b"],
+            "categories": [],
+            "brands": [],
+            "attr_match": {},
+            "mode": "add",
+            "add": 100
+          }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 5 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "global-blocklist-overrides-pin",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_pin",
+          "type": "pin",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "pins": [{ "item_id": "sku_bad", "position": 1 }] }
+        }
+      ],
+      "blocklist": {
+        "schema_version": "2.0",
+        "blocklist_version": "gb-v7",
+        "compiled_at": "2026-12-13T00:00:00.000Z",
+        "blocked_queries": [],
+        "blocked_items": ["sku_bad"],
+        "blocked_categories": [],
+        "blocked_shops": []
+      },
+      "upstream": {
+        "phone": [
+          { "item_id": "sku_bad", "score": 9 },
+          { "item_id": "a", "score": 5 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 5 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": ["pin_globally_blocked"],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "fallback-injects-missing-item",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_block",
+          "type": "block",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "item_ids": [], "categories": ["配件"], "shops": [], "attr_match": {} }
+        },
+        {
+          "rule_id": "rul_fallback",
+          "type": "fallback",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "min_results": 2,
+            "strategy": "inject_items",
+            "fallback_item_ids": ["sku_c"]
+          }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 5, "category": "手机" },
+          { "item_id": "b", "score": 9, "category": "配件" }
+        ]
+      },
+      "resolve": { "sku_c": { "title": "Fallback C", "score": 1, "category": "手机" } },
+      "expected": {
+        "policy_blocked": false,
+        "total": 2,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "sku_c", "score": 1 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "fallback-secondary-recall",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_fallback",
+          "type": "fallback",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "min_results": 1, "strategy": "fallback_query", "fallback_query": "iphone" }
+        }
+      ],
+      "upstream": {
+        "phone": [],
+        "iphone": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 2,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": ["fallback_secondary_recall"],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "pin-out-of-range-clamps-to-end",
+      "request": { "query": "phone", "top_k": 5 },
+      "rules": [
+        {
+          "rule_id": "rul_pin",
+          "type": "pin",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "pins": [{ "item_id": "sku_c", "position": 50 }] }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ]
+      },
+      "resolve": { "sku_c": { "title": "Pinned C", "score": 1, "category": "手机" } },
+      "expected": {
+        "policy_blocked": false,
+        "total": 3,
+        "items": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 },
+          { "item_id": "sku_c", "score": 1 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "pin-missing-records-warning",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_pin",
+          "type": "pin",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": { "pins": [{ "item_id": "ghost", "position": 1 }] }
+        }
+      ],
+      "upstream": { "phone": [{ "item_id": "a", "score": 5 }] },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 5 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": ["pin_missing"],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "same-item-multiple-pins-use-smallest-position",
+      "request": { "query": "phone", "top_k": 3 },
+      "rules": [
+        {
+          "rule_id": "rul_pin",
+          "type": "pin",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "pins": [
+              { "item_id": "c", "position": 3 },
+              { "item_id": "c", "position": 1 }
+            ]
+          }
+        }
+      ],
+      "upstream": {
+        "phone": [
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 },
+          { "item_id": "c", "score": 3 }
+        ]
+      },
+      "expected": {
+        "policy_blocked": false,
+        "total": 3,
+        "items": [
+          { "item_id": "c", "score": 3 },
+          { "item_id": "a", "score": 5 },
+          { "item_id": "b", "score": 4 }
+        ],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "score-rounds-to-six-decimals",
+      "request": { "query": "phone", "top_k": 1 },
+      "rules": [
+        {
+          "rule_id": "rul_boost",
+          "type": "boost",
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["a"],
+            "categories": [],
+            "brands": [],
+            "attr_match": {},
+            "mode": "multiply",
+            "multiplier": 2.5
+          }
+        }
+      ],
+      "upstream": { "phone": [{ "item_id": "a", "score": 3.333333 }] },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 8.333333 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "expired-rule-is-skipped",
+      "request": { "query": "phone", "top_k": 1 },
+      "rules": [
+        {
+          "rule_id": "rul_expired",
+          "type": "boost",
+          "match": { "mode": "any", "pattern": "" },
+          "expires_at": "2026-12-12T23:00:00.000Z",
+          "payload": {
+            "item_ids": ["a"],
+            "categories": [],
+            "brands": [],
+            "attr_match": {},
+            "mode": "add",
+            "add": 100
+          }
+        }
+      ],
+      "upstream": { "phone": [{ "item_id": "a", "score": 1 }] },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 1 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "priority-determines-stacking-order",
+      "request": { "query": "phone", "top_k": 1 },
+      "rules": [
+        {
+          "rule_id": "rul_add",
+          "type": "boost",
+          "priority": 10,
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["a"],
+            "categories": [],
+            "brands": [],
+            "attr_match": {},
+            "mode": "add",
+            "add": 3
+          }
+        },
+        {
+          "rule_id": "rul_mul",
+          "type": "boost",
+          "priority": 5,
+          "match": { "mode": "any", "pattern": "" },
+          "payload": {
+            "item_ids": ["a"],
+            "categories": [],
+            "brands": [],
+            "attr_match": {},
+            "mode": "multiply",
+            "multiplier": 2
+          }
+        }
+      ],
+      "upstream": { "phone": [{ "item_id": "a", "score": 1 }] },
+      "expected": {
+        "policy_blocked": false,
+        "total": 1,
+        "items": [{ "item_id": "a", "score": 8 }],
+        "effective_query": "phone",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    },
+    {
+      "name": "blocked-query-short-circuits",
+      "request": { "query": "这是违禁词", "top_k": 3 },
+      "blocklist": {
+        "schema_version": "2.0",
+        "blocklist_version": "gb-v2",
+        "compiled_at": "2026-12-13T00:00:00.000Z",
+        "blocked_queries": [{ "entry_id": "gbe_1", "mode": "contains", "pattern": "违禁" }],
+        "blocked_items": [],
+        "blocked_categories": [],
+        "blocked_shops": []
+      },
+      "upstream": { "这是违禁词": [{ "item_id": "a", "score": 5 }] },
+      "expected": {
+        "policy_blocked": true,
+        "total": 0,
+        "items": [],
+        "effective_query": "这是违禁词",
+        "expanded_queries": [],
+        "warnings": [],
+        "simulated_mode": "local_rerank"
+      }
+    }
+  ]
+}

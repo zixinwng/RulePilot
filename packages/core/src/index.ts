@@ -24,3 +24,33 @@ export type {
 } from './connectors/types.js';
 export { listAudit, appendAudit } from './actions/audit.js';
 export * as schema from './db/schema.js';
+export { normalizeQuery, queryHash, sha256HexUtf8 } from './query-hash.js';
+export {
+  RULE_TYPES,
+  MATCH_MODES,
+  parseRuleInput,
+  parseAuthoringPayload,
+  type RuleType,
+  type MatchMode,
+  type AuthoringPayload,
+  type RuleInput,
+} from './rules/schemas.js';
+export {
+  compileRule,
+  compileRuleset,
+  compilePayload,
+  type CompiledRule,
+  type CompiledRulesetEnvelope,
+} from './rules/compiler.js';
+export { detectConflicts, type ConflictEntry, type ConflictSummary } from './rules/conflicts.js';
+export { inspectRegex } from './rules/regex-safety.js';
+export {
+  BLOCKLIST_DIMENSIONS,
+  compileBlocklistEnvelope,
+  emptyBlocklistEnvelope,
+  getActiveBlocklistEnvelope,
+  type BlocklistDimension,
+  type CompiledBlocklistEnvelope,
+} from './blocklist/delivery.js';
+export { executeRuleset, type RuntimeResult, type RuntimeWarning } from './runtime/engine.js';
+export { searchlabSignature } from './signing.js';

@@ -110,3 +110,78 @@ export const sisterLinks = sqliteTable(
       .where(sql`enabled = 1`),
   ],
 );
+
+export const ruleSets = sqliteTable(
+  'rule_sets',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    connectorId: text('connector_id'),
+    activeRulesetVersion: text('active_ruleset_version'),
+    nextSeq: integer('next_seq').notNull().default(1),
+    conflictSummaryJson: text('conflict_summary_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [uniqueIndex('rule_sets_tenant_slug_unique').on(table.tenantId, table.slug)],
+);
+
+export const rules = sqliteTable('rules', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  rulesetId: text('ruleset_id')
+    .notNull()
+    .references(() => ruleSets.id),
+  type: text('type').notNull(),
+  matchMode: text('match_mode').notNull(),
+  matchPattern: text('match_pattern').notNull().default(''),
+  priority: integer('priority').notNull().default(0),
+  payloadJson: text('payload_json').notNull().default('{}'),
+  startsAt: text('starts_at'),
+  expiresAt: text('expires_at'),
+  enabled: integer('enabled').notNull().default(1),
+  sourceClusterId: text('source_cluster_id'),
+  sourceCaseId: text('source_case_id'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+
+export const globalBlocklistEntries = sqliteTable('global_blocklist_entries', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  dimension: text('dimension').notNull(),
+  value: text('value').notNull(),
+  matchMode: text('match_mode').notNull(),
+  reason: text('reason').notNull(),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+  removedAt: text('removed_at'),
+  removedBy: text('removed_by'),
+});
+
+export const globalBlocklistReleases = sqliteTable(
+  'global_blocklist_releases',
+  {
+    blocklistVersion: text('blocklist_version').notNull(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    seq: integer('seq').notNull(),
+    compiledPayloadJson: text('compiled_payload_json').notNull(),
+    entryIdsJson: text('entry_ids_json').notNull(),
+    reason: text('reason').notNull(),
+    actorId: text('actor_id').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('global_blocklist_releases_tenant_seq_unique').on(table.tenantId, table.seq),
+  ],
+);

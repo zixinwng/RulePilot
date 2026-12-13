@@ -7,6 +7,10 @@ import { ActionRegistry } from './actions/registry.js';
 import { registerConnectorActions } from './actions/connectors.js';
 import { registerLinkActions } from './actions/links.js';
 import { registerTokenActions } from './actions/tokens.js';
+import { registerRulesetActions } from './actions/rulesets.js';
+import { registerRuleActions } from './actions/rules.js';
+import { registerBlocklistActions } from './actions/blocklist.js';
+import { registerWorkbenchActions } from './actions/workbench.js';
 import { appendAudit } from './actions/audit.js';
 import { hashPassword, verifyPassword } from './auth/password.js';
 import type { Actor, Role, Scope } from './auth/types.js';
@@ -138,7 +142,9 @@ async function loadTokenActor(db: Database, token: string, now: Date): Promise<A
     tenant_id: string;
     scopes_json: string;
     revoked_at: string | null;
-  }>('select id, tenant_id, scopes_json, revoked_at from api_tokens where token_hash = ?', [sha256Hex(token)]);
+  }>('select id, tenant_id, scopes_json, revoked_at from api_tokens where token_hash = ?', [
+    sha256Hex(token),
+  ]);
   if (!row || row.revoked_at) return null;
   await db.run('update api_tokens set last_used_at = ? where id = ?', [now.toISOString(), row.id]);
   let scopes: Scope[] = [];
@@ -177,6 +183,10 @@ export function createApp(deps: AppDependencies): Hono {
   registerConnectorActions(registry);
   registerLinkActions(registry);
   registerTokenActions(registry);
+  registerRulesetActions(registry);
+  registerRuleActions(registry);
+  registerBlocklistActions(registry);
+  registerWorkbenchActions(registry);
 
   const setSessionCookie = (c: Context, token: string) => {
     setCookie(c, COOKIE_NAME, token, {
@@ -195,7 +205,15 @@ export function createApp(deps: AppDependencies): Hono {
     await db.run(
       `insert into sessions (id, tenant_id, user_id, membership_id, token_hash, expires_at, created_at)
        values (?, ?, ?, ?, ?, ?, ?)`,
-      [randomId('ses'), tenantId, userId, membershipId, sha256Hex(token), expiresAt.toISOString(), issuedAt.toISOString()],
+      [
+        randomId('ses'),
+        tenantId,
+        userId,
+        membershipId,
+        sha256Hex(token),
+        expiresAt.toISOString(),
+        issuedAt.toISOString(),
+      ],
     );
     return token;
   };
@@ -214,9 +232,13 @@ export function createApp(deps: AppDependencies): Hono {
     const input = parseInput(setupSchema, await readJson(c));
     const slug = input.tenant_slug.toLowerCase();
     const email = input.email.toLowerCase();
-    const existingTenant = await db.get<{ id: string }>('select id from tenants where slug = ?', [slug]);
+    const existingTenant = await db.get<{ id: string }>('select id from tenants where slug = ?', [
+      slug,
+    ]);
     if (existingTenant) throw new AppError('tenant_exists', 409, 'Tenant slug is already in use');
-    const existingUser = await db.get<{ id: string }>('select id from users where email = ?', [email]);
+    const existingUser = await db.get<{ id: string }>('select id from users where email = ?', [
+      email,
+    ]);
     if (existingUser) throw new AppError('email_taken', 409, 'Email is already registered');
 
     const at = now().toISOString();
@@ -230,24 +252,27 @@ export function createApp(deps: AppDependencies): Hono {
         tenantId,
         slug,
         input.tenant_name,
-        JSON.stringify({ require_qj_gate_for_production: false, require_two_person_approval: true }),
+        JSON.stringify({
+          require_qj_gate_for_production: false,
+          require_two_person_approval: true,
+        }),
         at,
       ],
     );
-    await db.run('insert into users (id, email, password_hash, display_name, created_at) values (?, ?, ?, ?, ?)', [
-      userId,
-      email,
-      await hashPassword(input.password),
-      input.display_name ?? input.email.split('@')[0],
-      at,
-    ]);
-    await db.run('insert into memberships (id, tenant_id, user_id, role, created_at) values (?, ?, ?, ?, ?)', [
-      membershipId,
-      tenantId,
-      userId,
-      'tenant_admin',
-      at,
-    ]);
+    await db.run(
+      'insert into users (id, email, password_hash, display_name, created_at) values (?, ?, ?, ?, ?)',
+      [
+        userId,
+        email,
+        await hashPassword(input.password),
+        input.display_name ?? input.email.split('@')[0],
+        at,
+      ],
+    );
+    await db.run(
+      'insert into memberships (id, tenant_id, user_id, role, created_at) values (?, ?, ?, ?, ?)',
+      [membershipId, tenantId, userId, 'tenant_admin', at],
+    );
     await appendAudit(db, {
       tenantId,
       actorType: 'user',
@@ -263,7 +288,11 @@ export function createApp(deps: AppDependencies): Hono {
     return c.json(
       {
         data: {
-          user: { id: userId, email, display_name: input.display_name ?? input.email.split('@')[0] },
+          user: {
+            id: userId,
+            email,
+            display_name: input.display_name ?? input.email.split('@')[0],
+          },
           tenant: { id: tenantId, slug, name: input.tenant_name },
           role: 'tenant_admin',
         },
@@ -278,27 +307,23 @@ export function createApp(deps: AppDependencies): Hono {
     const email = input.email.toLowerCase();
     const tenant = await db.get<TenantRow>('select * from tenants where slug = ?', [slug]);
     if (!tenant) throw new AppError('not_found', 404, 'Tenant not found');
-    const existingUser = await db.get<{ id: string }>('select id from users where email = ?', [email]);
+    const existingUser = await db.get<{ id: string }>('select id from users where email = ?', [
+      email,
+    ]);
     if (existingUser) throw new AppError('email_taken', 409, 'Email is already registered');
 
     const at = now().toISOString();
     const userId = randomId('usr');
     const membershipId = randomId('mem');
     const displayName = input.display_name ?? input.email.split('@')[0];
-    await db.run('insert into users (id, email, password_hash, display_name, created_at) values (?, ?, ?, ?, ?)', [
-      userId,
-      email,
-      await hashPassword(input.password),
-      displayName,
-      at,
-    ]);
-    await db.run('insert into memberships (id, tenant_id, user_id, role, created_at) values (?, ?, ?, ?, ?)', [
-      membershipId,
-      tenant.id,
-      userId,
-      'viewer',
-      at,
-    ]);
+    await db.run(
+      'insert into users (id, email, password_hash, display_name, created_at) values (?, ?, ?, ?, ?)',
+      [userId, email, await hashPassword(input.password), displayName, at],
+    );
+    await db.run(
+      'insert into memberships (id, tenant_id, user_id, role, created_at) values (?, ?, ?, ?, ?)',
+      [membershipId, tenant.id, userId, 'viewer', at],
+    );
     await appendAudit(db, {
       tenantId: tenant.id,
       actorType: 'user',
@@ -393,10 +418,17 @@ export function createApp(deps: AppDependencies): Hono {
   app.get('/api/auth/me', async (c) => {
     const actor = await authActor(c);
     if (actor.type === 'token') {
-      const tenant = await db.get<TenantRow>('select * from tenants where id = ?', [actor.tenantId]);
+      const tenant = await db.get<TenantRow>('select * from tenants where id = ?', [
+        actor.tenantId,
+      ]);
       return c.json({
         data: {
-          actor: { type: 'token', id: actor.id, tenant_id: actor.tenantId, scopes: actor.scopes ?? [] },
+          actor: {
+            type: 'token',
+            id: actor.id,
+            tenant_id: actor.tenantId,
+            scopes: actor.scopes ?? [],
+          },
           user: null,
           tenant: tenant ? { id: tenant.id, slug: tenant.slug, name: tenant.name } : null,
           role: null,
@@ -443,13 +475,22 @@ export function createApp(deps: AppDependencies): Hono {
   });
 
   app.notFound((c) =>
-    c.json({ error: { code: 'not_found', message: `Route not found: ${c.req.method} ${c.req.path}` } }, 404),
+    c.json(
+      { error: { code: 'not_found', message: `Route not found: ${c.req.method} ${c.req.path}` } },
+      404,
+    ),
   );
 
   app.onError((error, c) => {
     if (isAppError(error)) {
       return c.json(
-        { error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } },
+        {
+          error: {
+            code: error.code,
+            message: error.message,
+            ...(error.details ? { details: error.details } : {}),
+          },
+        },
         error.status as ContentfulStatusCode,
       );
     }

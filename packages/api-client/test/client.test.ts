@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiClientError, createApiClient } from '../src/index.js';
+import { ApiClientError, createApiClient, queryHash } from '../src/index.js';
 
 function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
 }
 
 describe('api-client', () => {
@@ -20,7 +23,10 @@ describe('api-client', () => {
 
   it('maps structured API errors to ApiClientError', async () => {
     const fetchImpl = vi.fn(async () =>
-      jsonResponse({ error: { code: 'forbidden_scope', message: 'nope', details: { scope: 'rules:write' } } }, 403),
+      jsonResponse(
+        { error: { code: 'forbidden_scope', message: 'nope', details: { scope: 'rules:write' } } },
+        403,
+      ),
     );
     const client = createApiClient({ baseUrl: 'https://rp.test', fetchImpl });
     await expect(client.action('audit.list')).rejects.toMatchObject({
@@ -36,5 +42,11 @@ describe('api-client', () => {
     const fetchImpl = vi.fn(async () => new Response('not json', { status: 200 }));
     const client = createApiClient({ baseUrl: 'https://rp.test', fetchImpl });
     await expect(client.me()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('re-exports the shared canonical query hash', () => {
+    expect(queryHash('  iPhone   16 Pro  ')).toBe(
+      'db653e587aced9258d7f6dab01205e0e799f31748bd74f2785787fb4ef8bc307',
+    );
   });
 });

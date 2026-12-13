@@ -1,5 +1,7 @@
 import type { Role, Scope } from './auth/types.js';
 
+export { normalizeQuery, queryHash } from './query-hash.js';
+
 export const ACTION_NAMES = [
   'connector.create',
   'connector.list',
@@ -17,6 +19,26 @@ export const ACTION_NAMES = [
   'token.list',
   'token.revoke',
   'audit.list',
+  'ruleset.create',
+  'ruleset.list',
+  'ruleset.get',
+  'ruleset.update',
+  'ruleset.validate',
+  'ruleset.compile',
+  'rule.create',
+  'rule.update',
+  'rule.list',
+  'rule.delete',
+  'rule.batchEnable',
+  'rule.batchDisable',
+  'blocklist.list',
+  'blocklist.add',
+  'blocklist.remove',
+  'blocklist.publishEmergency',
+  'blocklist.rollback',
+  'blocklist.versions',
+  'workbench.searchPreview',
+  'workbench.itemSearch',
 ] as const;
 
 export type ActionName = (typeof ACTION_NAMES)[number];
@@ -45,6 +67,8 @@ export const ERROR_CODES = [
   'not_found',
   'conflict',
   'duplicate_link_type',
+  'duplicate_ruleset_slug',
+  'conflict_blocking',
   'integration_not_configured',
   'invalid_credentials',
   'upstream_error',

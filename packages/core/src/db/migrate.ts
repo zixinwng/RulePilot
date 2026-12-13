@@ -111,6 +111,72 @@ CREATE TABLE IF NOT EXISTS sister_links (
 CREATE UNIQUE INDEX IF NOT EXISTS sister_links_one_enabled_per_type
 ON sister_links (tenant_id, type)
 WHERE enabled = 1;
+
+CREATE TABLE IF NOT EXISTS rule_sets (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  connector_id TEXT,
+  active_ruleset_version TEXT,
+  next_seq INTEGER NOT NULL DEFAULT 1,
+  conflict_summary_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (tenant_id, slug)
+);
+
+CREATE INDEX IF NOT EXISTS rule_sets_tenant_idx ON rule_sets (tenant_id, created_at);
+
+CREATE TABLE IF NOT EXISTS rules (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  ruleset_id TEXT NOT NULL REFERENCES rule_sets(id),
+  type TEXT NOT NULL,
+  match_mode TEXT NOT NULL,
+  match_pattern TEXT NOT NULL DEFAULT '',
+  priority INTEGER NOT NULL DEFAULT 0,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  starts_at TEXT,
+  expires_at TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  source_cluster_id TEXT,
+  source_case_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS rules_ruleset_idx ON rules (tenant_id, ruleset_id, type, enabled);
+CREATE INDEX IF NOT EXISTS rules_provenance_idx ON rules (tenant_id, source_cluster_id, source_case_id);
+
+CREATE TABLE IF NOT EXISTS global_blocklist_entries (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  dimension TEXT NOT NULL,
+  value TEXT NOT NULL,
+  match_mode TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  removed_at TEXT,
+  removed_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS global_blocklist_entries_active_idx
+ON global_blocklist_entries (tenant_id, dimension, removed_at);
+
+CREATE TABLE IF NOT EXISTS global_blocklist_releases (
+  blocklist_version TEXT NOT NULL,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  seq INTEGER NOT NULL,
+  compiled_payload_json TEXT NOT NULL,
+  entry_ids_json TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (tenant_id, blocklist_version),
+  UNIQUE (tenant_id, seq)
+);
 `;
 
 export async function runMigrations(db: Database): Promise<void> {

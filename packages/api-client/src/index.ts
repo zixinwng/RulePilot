@@ -5,6 +5,8 @@ export interface ApiClientOptions {
   credentials?: RequestCredentials;
 }
 
+export { normalizeQuery, queryHash } from '@rulepilot/core/client';
+
 export class ApiClientError extends Error {
   readonly code: string;
   readonly status: number;
@@ -58,7 +60,10 @@ export function createApiClient(options: ApiClientOptions) {
       }
     }
     if (!response.ok || body.error) {
-      const error = body.error ?? { code: 'http_error', message: `Request failed with ${response.status}` };
+      const error = body.error ?? {
+        code: 'http_error',
+        message: `Request failed with ${response.status}`,
+      };
       throw new ApiClientError(error.code, response.status, error.message, error.details);
     }
     return body.data as T;

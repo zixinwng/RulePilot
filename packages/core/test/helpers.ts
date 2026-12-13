@@ -60,7 +60,9 @@ export async function createTestContext(
   if (setup.status !== 201) {
     throw new Error(`setup failed: ${setup.status} ${await setup.text()}`);
   }
-  const setupBody = (await setup.json()) as { data: { tenant: { id: string }; user: { id: string } } };
+  const setupBody = (await setup.json()) as {
+    data: { tenant: { id: string }; user: { id: string } };
+  };
   const cookie = readCookie(setup);
 
   const request = async (path: string, init: RequestInit = {}): Promise<Response> =>
@@ -72,7 +74,8 @@ export async function createTestContext(
       },
     });
 
-  const action = (name: string, input: unknown = {}) => postJson(app, `/api/actions/${name}`, input, cookie);
+  const action = (name: string, input: unknown = {}) =>
+    postJson(app, `/api/actions/${name}`, input, cookie);
 
   return {
     app,
@@ -92,7 +95,9 @@ export async function readData<T>(response: Response): Promise<T> {
   return body.data;
 }
 
-export async function readError(response: Response): Promise<{ code: string; message: string; details?: unknown }> {
+export async function readError(
+  response: Response,
+): Promise<{ code: string; message: string; details?: unknown }> {
   const body = (await response.json()) as {
     error: { code: string; message: string; details?: unknown };
   };
@@ -101,4 +106,30 @@ export async function readError(response: Response): Promise<{ code: string; mes
 
 export function cookieHeader(response: Response): string {
   return readCookie(response);
+}
+
+export async function loginAs(ctx: TestContext, email: string, role: string): Promise<string> {
+  const register = await postJson(ctx.app, '/api/auth/register', {
+    tenant_slug: 'acme',
+    email,
+    password: 'role-password',
+    display_name: role,
+  });
+  if (register.status !== 201) {
+    throw new Error(`register failed: ${register.status} ${await register.text()}`);
+  }
+  await ctx.db.run(
+    'update memberships set role = ? where user_id = (select id from users where email = ?)',
+    [role, email],
+  );
+  const login = await postJson(ctx.app, '/api/auth/login', {
+    tenant_slug: 'acme',
+    email,
+    password: 'role-password',
+  });
+  return readCookie(login);
+}
+
+export function actionWith(app: Hono, cookie: string, name: string, input: unknown = {}) {
+  return postJson(app, `/api/actions/${name}`, input, cookie);
 }
