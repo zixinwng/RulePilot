@@ -146,7 +146,10 @@ describe('AppShell', () => {
     const { wrapper } = await mountWithRouter(AppShell, { pinia });
     await flushPromises();
 
-    expect(wrapper.find('[data-test="demo-banner"]').exists()).toBe(true);
-    expect(wrapper.find('[data-test="demo-banner"]').text()).toContain('只读演示空间');
+    const banner = wrapper.find('[data-test="demo-banner"]');
+    expect(banner.exists()).toBe(true);
+    expect(banner.text()).toContain('演示模式');
+    expect(banner.text()).toContain('当前为演示数据，将定时重置，部分操作已受限。');
+    expect(banner.text()).toContain('返回介绍页');
   });
 });
