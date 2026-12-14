@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import type { Database } from '../db/types.js';
 import type { Encryption } from '../crypto.js';
+import type { AiRuntimeConfig } from '../ai/provider.js';
 import { appendAudit } from '../actions/audit.js';
-import { AppError, invalidParams } from '../errors.js';
+import { createPendingClusterSuggestion, generateSuggestion } from '../ai/suggest.js';
+import { resumeAutopilotAfterGate } from '../actions/autopilot.js';
+import { AppError, isAppError, invalidParams } from '../errors.js';
 import { notifyCaseLoop } from './caseloop.js';
 import {
   findPreviousStableRelease,
@@ -23,6 +26,9 @@ export interface WebhookRuntime {
   now: Date;
   encryption?: Encryption;
   fetchImpl?: typeof fetch;
+  ai?: AiRuntimeConfig;
+  demo?: boolean;
+  publicBaseUrl?: string;
 }
 
 export type HeaderReader = (name: string) => string | undefined;
@@ -58,6 +64,31 @@ const queryJudgeSchema = z.object({
   failed_checks: z.array(z.unknown()).optional(),
   regressed_queries: z.array(z.unknown()).optional(),
   completed_at: z.string().optional(),
+});
+
+const caseLoopHandoffSchema = z.object({
+  event: z.string().optional(),
+  cluster_id: z.string().min(1).max(128),
+  title: z.string().max(512).optional(),
+  root_cause_category: z.string().max(128).optional(),
+  root_cause_summary: z.string().max(2000).optional(),
+  recommendation: z.string().max(2000).optional(),
+  affected_pv: z.number().optional(),
+  case_count: z.number().optional(),
+  representative_queries: z
+    .array(
+      z.object({
+        case_id: z.string().min(1).max(128),
+        query: z.string().max(512),
+        query_hash: z.string().max(128).optional(),
+        affected_pv: z.number().optional(),
+        symptom_tags: z.array(z.string()).optional(),
+      }),
+    )
+    .max(100)
+    .optional(),
+  triggered_by: z.string().max(128).optional(),
+  triggered_at: z.string().optional(),
 });
 
 function parseBody(rawBody: string): Record<string, unknown> {
@@ -430,6 +461,18 @@ export async function processQueryJudgeWebhook(
     },
     now: runtime.now,
   });
+  const autopilot = await resumeAutopilotAfterGate(
+    {
+      db: runtime.db,
+      tenantId,
+      now: runtime.now,
+      encryption: runtime.encryption,
+      fetchImpl: runtime.fetchImpl,
+      demo: runtime.demo,
+    },
+    payload.gate_run_id,
+    payload.verdict ?? null,
+  );
   return {
     status: 200,
     body: {
@@ -437,6 +480,180 @@ export async function processQueryJudgeWebhook(
         gate_run_id: payload.gate_run_id,
         verdict: payload.verdict,
         status: 'processed',
+        ...(autopilot ? { autopilot: { run_id: autopilot.run_id, status: autopilot.status } } : {}),
+      },
+    },
+  };
+}
+
+/**
+ * Handles CaseLoop `cluster.handoff`: verifies HMAC, deduplicates by delivery id,
+ * then drafts AI rules (or a pending recommendation task when no LLM is configured).
+ */
+export async function processCaseLoopWebhook(
+  runtime: WebhookRuntime,
+  getHeader: HeaderReader,
+  rawBody: string,
+): Promise<WebhookResult> {
+  const signature =
+    getHeader('x-caseloop-signature') ?? getHeader('x-searchlab-signature');
+  const deliveryId =
+    getHeader('x-caseloop-delivery-id') ?? getHeader('x-searchlab-delivery-id');
+  if (!signature) {
+    throw new AppError('invalid_signature', 401, 'Missing webhook signature');
+  }
+  if (!deliveryId) {
+    throw invalidParams('Missing delivery id header');
+  }
+  const match = await findLinkBySignature(
+    runtime.db,
+    runtime.encryption,
+    'caseloop',
+    rawBody,
+    signature,
+  );
+  if (!match) {
+    throw new AppError('invalid_signature', 401, 'Webhook signature is invalid');
+  }
+  const body = parseBody(rawBody);
+  const eventHeader = getHeader('x-caseloop-event') ?? getHeader('x-searchlab-event');
+  const event = eventHeader ?? (typeof body.event === 'string' ? body.event : '');
+  if (event !== 'cluster.handoff') {
+    throw invalidParams('Unsupported CaseLoop event', { event });
+  }
+  const parsed = caseLoopHandoffSchema.safeParse(body);
+  if (!parsed.success) {
+    throw invalidParams('Invalid CaseLoop handoff payload', {
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    });
+  }
+  const payload = parsed.data;
+  const tenantId = match.link.tenant_id;
+  const delivery = await beginInboundDelivery(runtime.db, {
+    tenantId,
+    source: 'caseloop',
+    deliveryId,
+    event,
+    rawBody,
+    now: runtime.now,
+  });
+  if (delivery.duplicate) {
+    return {
+      status: 200,
+      body: { data: { ok: true, cluster_id: payload.cluster_id, duplicate: true } },
+    };
+  }
+
+  const config = parseLinkConfig(match.link);
+  const rulesetId =
+    typeof config.default_ruleset_id === 'string' ? config.default_ruleset_id : undefined;
+  const caseIds = (payload.representative_queries ?? [])
+    .map((query) => query.case_id)
+    .slice(0, 20);
+  let draftTaskId = '';
+  let warning: string | undefined;
+  try {
+    const suggestion = await generateSuggestion(
+      {
+        db: runtime.db,
+        tenantId,
+        now: runtime.now,
+        encryption: runtime.encryption,
+        fetchImpl: runtime.fetchImpl,
+        ai: runtime.ai,
+        demo: runtime.demo,
+        actorType: 'system',
+        actorId: 'caseloop',
+      },
+      {
+        source: {
+          type: 'cluster',
+          cluster_id: payload.cluster_id,
+          ...(caseIds.length > 0 ? { case_ids: caseIds } : {}),
+        },
+        rulesetId,
+        clusterContext: {
+          cluster_id: payload.cluster_id,
+          title: payload.title,
+          root_cause_category: payload.root_cause_category,
+          root_cause_summary: payload.root_cause_summary,
+          recommendation: payload.recommendation,
+          affected_pv: payload.affected_pv,
+          case_count: payload.case_count,
+          representative_queries: payload.representative_queries,
+        },
+      },
+    );
+    draftTaskId = suggestion.suggestion_id;
+    await appendAudit(runtime.db, {
+      tenantId,
+      actorType: 'system',
+      actorId: 'caseloop',
+      action: 'ai.suggestRules',
+      targetType: 'ai_suggestion',
+      targetId: suggestion.suggestion_id,
+      detail: {
+        source_type: 'cluster',
+        source_cluster_id: payload.cluster_id,
+        provider: suggestion.model.provider,
+        model: suggestion.model.name,
+        rule_count: suggestion.rules.length,
+        latency_ms: suggestion.provider_latency_ms ?? null,
+        usage: suggestion.provider_usage ?? null,
+        delivery_id: deliveryId,
+      },
+      now: runtime.now,
+    });
+  } catch (error) {
+    warning = isAppError(error) ? error.code : 'ai_generation_failed';
+    const pending = await createPendingClusterSuggestion(
+      {
+        db: runtime.db,
+        tenantId,
+        now: runtime.now,
+        encryption: runtime.encryption,
+        fetchImpl: runtime.fetchImpl,
+        ai: runtime.ai,
+        demo: runtime.demo,
+        actorType: 'system',
+        actorId: 'caseloop',
+      },
+      {
+        clusterId: payload.cluster_id,
+        rulesetId,
+        warning,
+      },
+    );
+    draftTaskId = pending.suggestion_id;
+  }
+
+  await finishInboundDelivery(runtime.db, delivery.id, 'processed');
+  await appendAudit(runtime.db, {
+    tenantId,
+    actorType: 'system',
+    actorId: 'caseloop',
+    action: 'webhook.caseloop_handoff',
+    targetType: 'ai_suggestion',
+    targetId: draftTaskId,
+    detail: {
+      tenant_id: tenantId,
+      delivery_id: deliveryId,
+      cluster_id: payload.cluster_id,
+      draft_task_id: draftTaskId,
+      warning: warning ?? null,
+    },
+    now: runtime.now,
+  });
+  const redirectUrl = `${(runtime.publicBaseUrl ?? 'http://localhost:8787').replace(/\/+$/, '')}/workbench?cluster_id=${encodeURIComponent(payload.cluster_id)}`;
+  return {
+    status: 200,
+    body: {
+      data: {
+        ok: true,
+        cluster_id: payload.cluster_id,
+        draft_task_id: draftTaskId,
+        redirect_url: redirectUrl,
+        ...(warning ? { warning } : {}),
       },
     },
   };

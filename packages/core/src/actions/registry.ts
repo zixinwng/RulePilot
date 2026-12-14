@@ -2,6 +2,8 @@ import type { ZodType } from 'zod';
 import type { Database } from '../db/types.js';
 import type { Encryption } from '../crypto.js';
 import type { Actor, Role, Scope } from '../auth/types.js';
+import type { AiRuntimeConfig } from '../ai/provider.js';
+import { assertDemoActionAllowed, resolveDemoRuntime, type DemoRuntime } from '../demo/guard.js';
 import { AppError, isAppError } from '../errors.js';
 import { appendAudit } from './audit.js';
 
@@ -11,6 +13,8 @@ export interface ActionRuntime {
   encryption?: Encryption;
   fetchImpl?: typeof fetch;
   publicBaseUrl?: string;
+  ai?: AiRuntimeConfig;
+  demo?: DemoRuntime;
 }
 
 export interface ActionContext extends ActionRuntime {
@@ -77,6 +81,8 @@ export class ActionRegistry {
       }
     }
 
+    await assertDemoActionAllowed(runtime.db, runtime.demo, actor, name, input);
+
     const parsed = definition.input.safeParse(input ?? {});
     if (!parsed.success) {
       throw new AppError('invalid_params', 400, 'Invalid parameters', {
@@ -92,6 +98,9 @@ export class ActionRegistry {
       if (isAppError(error)) throw error;
       if (isUniqueViolation(error)) {
         throw new AppError('conflict', 409, 'Resource already exists');
+      }
+      if (process.env.RULEPILOT_DEBUG === '1') {
+        console.error(`Action ${name} failed:`, error);
       }
       throw new AppError('internal_error', 500, 'Internal server error');
     }

@@ -267,6 +267,14 @@ export function registerLinkActions(registry: ActionRegistry): void {
     input: z.object({ id: z.string().min(1) }),
     async handler(input, ctx) {
       const row = await findLink(ctx.db, ctx.tenantId, input.id);
+      if (ctx.demo?.enabled) {
+        return {
+          id: input.id,
+          status: 'connected',
+          last_checked_at: ctx.now.toISOString(),
+          demo_simulated: true,
+        };
+      }
       const result = await healthCheck(row, ctx.encryption, ctx.fetchImpl ?? fetch, ctx.now);
       await ctx.db.run(
         'update sister_links set status = ?, last_checked_at = ?, updated_at = ? where id = ? and tenant_id = ?',
@@ -294,6 +302,16 @@ export function registerLinkActions(registry: ActionRegistry): void {
         );
       }
       const blocklist = await getActiveBlocklistEnvelope(ctx.db, ctx.tenantId, ctx.now);
+      if (ctx.demo?.enabled) {
+        return {
+          ok: true,
+          http_status: 200,
+          blocklist_version: blocklist.blocklist_version,
+          latency_ms: 0,
+          delivery_id: 'demo_simulated',
+          demo_simulated: true,
+        };
+      }
       const deliveryId = randomId('whd');
       const body = JSON.stringify({
         event: 'blocklist.updated',

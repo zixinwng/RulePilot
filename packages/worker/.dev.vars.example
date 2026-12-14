@@ -1,0 +1,10 @@
+# Local Worker secrets for `wrangler dev`. Copy to `.dev.vars` and fill in.
+RULEPILOT_ENCRYPTION_KEY=replace-with-base64-32-byte-key
+# Optional OpenAI-compatible fallback when no Workers AI binding is available.
+RULEPILOT_AI_BASE_URL=https://api.openai.com/v1
+RULEPILOT_AI_API_KEY=sk-replace-me
+RULEPILOT_AI_MODEL=gpt-4o-mini
+# Demo mode (normally set by wrangler [env.demo] vars).
+RULEPILOT_DEMO_MODE=false
+RULEPILOT_DEMO_TENANT_SLUG=demo
+RULEPILOT_PUBLIC_BASE_URL=http://localhost:8787

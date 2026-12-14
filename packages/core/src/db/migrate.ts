@@ -232,6 +232,68 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 
 CREATE INDEX IF NOT EXISTS webhook_deliveries_tenant_created_idx
 ON webhook_deliveries (tenant_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_suggestions (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  source_type TEXT NOT NULL,
+  source_cluster_id TEXT,
+  source_case_id TEXT,
+  source_case_ids_json TEXT,
+  source_query TEXT,
+  ruleset_id TEXT,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  confidence_max REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,
+  rules_json TEXT NOT NULL DEFAULT '[]',
+  warnings_json TEXT NOT NULL DEFAULT '[]',
+  accepted_rules_json TEXT,
+  accepted_at TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS ai_suggestions_tenant_created_idx
+ON ai_suggestions (tenant_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS ai_suggestions_tenant_cluster_idx
+ON ai_suggestions (tenant_id, source_cluster_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS autopilot_runs (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  ruleset_id TEXT NOT NULL REFERENCES rule_sets(id),
+  suggestion_id TEXT,
+  status TEXT NOT NULL,
+  current_step TEXT NOT NULL,
+  steps_json TEXT NOT NULL DEFAULT '[]',
+  source_ref_json TEXT NOT NULL DEFAULT '{}',
+  preview_snapshot_json TEXT,
+  ruleset_version TEXT,
+  gate_run_id TEXT,
+  experiment_id TEXT,
+  error_json TEXT,
+  idempotency_key TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS autopilot_runs_tenant_idempotency_unique
+ON autopilot_runs (tenant_id, idempotency_key);
+
+CREATE INDEX IF NOT EXISTS autopilot_runs_tenant_status_idx
+ON autopilot_runs (tenant_id, status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS autopilot_runs_gate_run_idx
+ON autopilot_runs (tenant_id, gate_run_id);
+
+CREATE TABLE IF NOT EXISTS demo_seed_state (
+  tenant_id TEXT PRIMARY KEY REFERENCES tenants(id),
+  seed_version TEXT NOT NULL,
+  seeded_at TEXT NOT NULL
+);
 `;
 
 export async function runMigrations(db: Database): Promise<void> {

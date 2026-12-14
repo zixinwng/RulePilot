@@ -19,6 +19,9 @@ describe('database schema and migrations', () => {
         'audit_logs',
         'search_connectors',
         'sister_links',
+        'ai_suggestions',
+        'autopilot_runs',
+        'demo_seed_state',
       ]),
     );
   });
@@ -41,6 +44,9 @@ describe('database schema and migrations', () => {
         'sister_links',
         'tenants',
         'users',
+        'ai_suggestions',
+        'autopilot_runs',
+        'demo_seed_state',
       ]),
     );
     handle.close();

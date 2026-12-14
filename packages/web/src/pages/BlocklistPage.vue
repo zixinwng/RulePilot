@@ -1,24 +1,34 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { codeOf, messageOf, useApi } from '../api/index.js';
+import { useI18n } from 'vue-i18n';
+import { useApi, codeOf } from '../api/index.js';
+import { useErrorCopy } from '../composables/error-copy.js';
+import { formatDateTime } from '../composables/format.js';
 import type { BlocklistEntry, BlocklistVersion, SisterLink } from '../api/types.js';
 import { useSessionStore } from '../stores/session.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import ErrorNotice from '../components/ErrorNotice.vue';
+import AppButton from '../components/AppButton.vue';
+import ErrorState from '../components/ErrorState.vue';
+import AppSkeleton from '../components/AppSkeleton.vue';
+import EmptyState from '../components/EmptyState.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import DataTable from '../components/DataTable.vue';
+import type { DataColumn } from '../components/data-table.js';
 
 type Dimension = 'blocked_query' | 'blocked_item' | 'blocked_shop' | 'blocked_category';
 
 const api = useApi();
 const session = useSessionStore();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
-const dimensions: Array<{ key: Dimension; label: string }> = [
-  { key: 'blocked_query', label: '敏感词' },
-  { key: 'blocked_item', label: '商品' },
-  { key: 'blocked_shop', label: '店铺' },
-  { key: 'blocked_category', label: '类目' },
-];
+const dimensions = computed<Array<{ key: Dimension; label: string }>>(() => [
+  { key: 'blocked_query', label: t('enums.dimension.blocked_query') },
+  { key: 'blocked_item', label: t('enums.dimension.blocked_item') },
+  { key: 'blocked_shop', label: t('enums.dimension.blocked_shop') },
+  { key: 'blocked_category', label: t('enums.dimension.blocked_category') },
+]);
 
 const entries = ref<BlocklistEntry[]>([]);
 const versions = ref<BlocklistVersion[]>([]);
@@ -26,7 +36,7 @@ const activeVersion = ref('gb-v0');
 const activeTab = ref<Dimension>('blocked_query');
 const links = ref<SisterLink[]>([]);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const notice = ref<string | null>(null);
 const lastVersion = ref<string | null>(null);
 const forbidden = ref(false);
@@ -35,21 +45,41 @@ const emergencyOpen = ref(false);
 const emergencyValue = ref('');
 const emergencyReason = ref('');
 const emergencyMatchMode = ref<'exact' | 'contains'>('contains');
-const emergencyError = ref<string | null>(null);
+const emergencyError = ref<unknown>(null);
 const submitting = ref(false);
 
 const restoreTarget = ref<string | null>(null);
 const restoreReason = ref('');
-const restoreError = ref<string | null>(null);
+const restoreError = ref<unknown>(null);
 const removeTarget = ref<BlocklistEntry | null>(null);
 const removeReason = ref('');
-const removeError = ref<string | null>(null);
+const removeError = ref<unknown>(null);
 
 const canManage = computed(() => session.can('blocklist'));
 const gatewayConnected = computed(() =>
   links.value.some((link) => link.type === 'searchgateway' && link.enabled),
 );
 const tabEntries = computed(() => entries.value.filter((entry) => entry.dimension === activeTab.value));
+
+const versionColumns = computed<DataColumn[]>(() => [
+  { key: 'version', label: t('blocklist.versionColumns.version') },
+  { key: 'entries', label: t('blocklist.versionColumns.entries'), align: 'right' },
+  { key: 'reason', label: t('blocklist.versionColumns.reason') },
+  { key: 'actor', label: t('blocklist.versionColumns.actor') },
+  { key: 'created_at', label: t('blocklist.versionColumns.createdAt') },
+]);
+
+const versionRows = computed<Array<Record<string, unknown>>>(() =>
+  versions.value.map((version) => ({
+    id: version.blocklist_version,
+    version: version.blocklist_version,
+    entries: version.entry_count,
+    reason: version.reason,
+    actor: version.actor_id,
+    created_at: formatDateTime(version.created_at),
+    active: version.blocklist_version === activeVersion.value,
+  })),
+);
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -72,7 +102,7 @@ async function load(): Promise<void> {
       entries.value = [];
       versions.value = [];
     } else {
-      error.value = messageOf(caught);
+      error.value = caught;
     }
   } finally {
     loading.value = false;
@@ -109,11 +139,11 @@ async function submitEmergency(reason: string): Promise<void> {
       cache_invalidation?: { status?: string };
     };
     lastVersion.value = response.blocklist_version ?? null;
-    notice.value = `紧急变更已生效：${response.blocklist_version ?? ''}（缓存失效 ${response.cache_invalidation?.status ?? 'skipped'}）`;
+    notice.value = `${t('blocklist.emergencyPublished')} · ${response.blocklist_version ?? ''}`;
     emergencyOpen.value = false;
     await load();
   } catch (caught) {
-    emergencyError.value = messageOf(caught);
+    emergencyError.value = caught;
   } finally {
     submitting.value = false;
   }
@@ -127,13 +157,13 @@ async function submitRestore(reason: string): Promise<void> {
     const response = (await api.action('blocklist.rollback', {
       blocklist_version: restoreTarget.value,
       reason,
-    })) as { blocklist_version?: string; source_version?: string };
+    })) as { blocklist_version?: string };
     lastVersion.value = response.blocklist_version ?? null;
-    notice.value = `已从 ${response.source_version ?? restoreTarget.value} 恢复为 ${response.blocklist_version ?? ''}`;
+    notice.value = `${t('blocklist.restored')} · ${response.blocklist_version ?? ''}`;
     restoreTarget.value = null;
     await load();
   } catch (caught) {
-    restoreError.value = messageOf(caught);
+    restoreError.value = caught;
   } finally {
     submitting.value = false;
   }
@@ -150,11 +180,11 @@ async function submitRemove(reason: string): Promise<void> {
       reason,
     })) as { blocklist_version?: string };
     lastVersion.value = response.blocklist_version ?? null;
-    notice.value = `已移除 ${target.value}，新版本 ${response.blocklist_version ?? ''}`;
+    notice.value = `${t('blocklist.removed')} · ${response.blocklist_version ?? ''}`;
     removeTarget.value = null;
     await load();
   } catch (caught) {
-    removeError.value = messageOf(caught);
+    removeError.value = caught;
   } finally {
     submitting.value = false;
   }
@@ -164,193 +194,206 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      eyebrow="Emergency blocklist"
-      title="全局敏感黑名单应急台"
-      subtitle="独立于规则版本的紧急快通道：提交即生效，生成新的 gb-v 版本并触发 SearchGateway 缓存失效。"
+      :eyebrow="t('nav.groups.assets')"
+      :title="t('blocklist.title')"
+      :subtitle="t('blocklist.subtitle')"
     >
       <StatusBadge :tone="gatewayConnected ? 'success' : 'warning'">
-        SearchGateway {{ gatewayConnected ? '已连接' : '未连接（5s TTL 兜底）' }}
+        {{ t('enums.linkType.searchgateway') }} ·
+        {{ gatewayConnected ? t('common.connected') : t('common.notConnected') }}
       </StatusBadge>
-      <StatusBadge tone="info">当前版本 {{ lastVersion ?? activeVersion }}</StatusBadge>
+      <StatusBadge tone="info">
+        {{ t('blocklist.currentVersion') }} {{ lastVersion ?? activeVersion }}
+      </StatusBadge>
     </PageHeader>
 
-    <p v-if="forbidden || !canManage" class="hint readonly" data-test="blocklist-readonly">
-      只读：全局黑名单仅 tenant_admin / safety_operator 可操作，当前角色仅可查看可访问信息。
+    <p v-if="forbidden || !canManage" class="rp-hint" data-test="blocklist-readonly">
+      {{ t('blocklist.readonly') }}
     </p>
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="notice" class="notice" data-test="blocklist-version">{{ notice }}</p>
+    <ErrorState v-if="error" :message="errorText(error)" :code="errorCode(error)" @retry="load" />
+    <p v-if="notice" class="rp-notice" role="status" data-test="blocklist-version">{{ notice }}</p>
 
-    <section class="panel">
-      <div class="tab-row">
+    <section class="rp-panel rp-stack">
+      <div class="rp-tabs" role="tablist">
         <button
           v-for="dimension in dimensions"
           :key="dimension.key"
           type="button"
-          class="tab"
-          :class="{ active: activeTab === dimension.key }"
+          class="rp-tab"
+          :class="{ 'is-active': activeTab === dimension.key }"
+          role="tab"
+          :aria-selected="activeTab === dimension.key"
           :data-test="`blocklist-tab-${dimension.key}`"
           @click="activeTab = dimension.key"
         >
           {{ dimension.label }}
         </button>
-        <span class="spacer" />
-        <button
-          type="button"
-          class="danger"
+      </div>
+      <div class="rp-inline">
+        <AppButton
+          variant="danger-ghost"
+          :confirm="false"
           :disabled="!canManage"
-          data-test="emergency-add"
+          test-id="emergency-add"
           @click="openEmergency"
         >
-          紧急新增屏蔽
-        </button>
+          {{ t('blocklist.emergencyAdd') }}
+        </AppButton>
       </div>
 
-      <p v-if="loading" class="muted">加载黑名单…</p>
-      <ul v-else class="entry-list">
+      <AppSkeleton v-if="loading" />
+      <ul v-else-if="tabEntries.length" class="rp-stack" style="list-style: none; margin: 0; padding: 0">
         <li
           v-for="entry in tabEntries"
           :key="entry.id"
+          class="rp-panel rp-inline"
           :data-test="`blocklist-entry-${entry.id}`"
         >
-          <div>
-            <code>{{ entry.value }}</code>
-            <StatusBadge :tone="entry.match_mode === 'contains' ? 'warning' : 'neutral'">
-              {{ entry.match_mode }}
-            </StatusBadge>
-            <p class="muted">{{ entry.reason }} · {{ entry.created_by }} · {{ entry.created_at }}</p>
-          </div>
-          <button
-            type="button"
-            class="mini"
+          <code>{{ entry.value }}</code>
+          <StatusBadge :tone="entry.match_mode === 'contains' ? 'warning' : 'neutral'">
+            {{ t(`enums.matchMode.${entry.match_mode}`) }}
+          </StatusBadge>
+          <span class="rp-hint">{{ entry.reason }} · {{ entry.created_by }} · {{ formatDateTime(entry.created_at) }}</span>
+          <AppButton
+            variant="danger-ghost"
+            size="sm"
+            :confirm="false"
             :disabled="!canManage"
-            :data-test="`remove-${entry.id}`"
+            :test-id="`remove-${entry.id}`"
             @click="removeTarget = entry; removeReason = ''"
           >
-            移除
-          </button>
+            {{ t('blocklist.remove') }}
+          </AppButton>
         </li>
-        <li v-if="!tabEntries.length" class="muted">该维度暂无生效条目。</li>
       </ul>
+      <EmptyState
+        v-else
+        :title="t('blocklist.empty')"
+        :description="t('blocklist.emptyHint')"
+        test-id="blocklist-empty"
+      />
     </section>
 
-    <section class="panel">
-      <header class="panel-head">
-        <h2>历史版本与一键恢复</h2>
-        <span class="badge badge-neutral">{{ versions.length }} 个版本</span>
+    <section class="rp-stack">
+      <header class="rp-panel__head">
+        <div>
+          <h2 class="rp-panel__title">{{ t('blocklist.versionsTitle') }}</h2>
+          <p class="rp-panel__subtitle">{{ t('blocklist.versionsHint') }}</p>
+        </div>
+        <StatusBadge tone="neutral">{{ t('blocklist.versionCount', { count: versions.length }) }}</StatusBadge>
       </header>
-      <p class="hint">恢复历史版本不会复活旧版本号，而是基于历史快照生成新的 gb-v 版本。</p>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>版本</th>
-              <th>条目数</th>
-              <th>原因</th>
-              <th>操作人</th>
-              <th>时间</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="version in versions" :key="version.blocklist_version" :data-test="`version-${version.blocklist_version}`">
-              <td>
-                <code>{{ version.blocklist_version }}</code>
-                <StatusBadge v-if="version.blocklist_version === activeVersion" tone="success">active</StatusBadge>
-              </td>
-              <td>{{ version.entry_count }}</td>
-              <td>{{ version.reason }}</td>
-              <td><code>{{ version.actor_id }}</code></td>
-              <td class="muted">{{ version.created_at }}</td>
-              <td>
-                <button
-                  type="button"
-                  class="secondary"
-                  :disabled="!canManage"
-                  :data-test="`restore-${version.blocklist_version}`"
-                  @click="restoreTarget = version.blocklist_version; restoreReason = ''"
-                >
-                  恢复
-                </button>
-              </td>
-            </tr>
-            <tr v-if="!versions.length">
-              <td colspan="6" class="muted">暂无历史版本。</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+
+      <DataTable
+        :columns="versionColumns"
+        :rows="versionRows"
+        :loading="loading"
+        row-test-prefix="version"
+        :empty-title="t('blocklist.empty')"
+        :empty-description="t('blocklist.emptyHint')"
+        test-id="blocklist-versions"
+      >
+        <template #cell-version="{ row }">
+          <code>{{ row.version }}</code>
+          <StatusBadge v-if="row.active" tone="success">{{ t('blocklist.versionActive') }}</StatusBadge>
+        </template>
+        <template #cell-actor="{ row }">
+          <code>{{ row.actor }}</code>
+        </template>
+        <template #actions="{ row }">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :disabled="!canManage"
+            :test-id="`restore-${row.id}`"
+            @click="restoreTarget = String(row.id); restoreReason = ''"
+          >
+            {{ t('blocklist.restore') }}
+          </AppButton>
+        </template>
+      </DataTable>
     </section>
 
-    <div v-if="emergencyOpen" class="modal-backdrop" data-test="emergency-dialog">
-      <section class="modal">
-        <h2>紧急新增 {{ dimensions.find((item) => item.key === activeTab)?.label }} 屏蔽</h2>
-        <p class="hint">提交立即生效，跳过 TrafficLab 灰度、QueryJudge 门禁与生产审批。</p>
-        <label class="field">
-          <span>维度值</span>
-          <input v-model="emergencyValue" data-test="emergency-value" placeholder="敏感词 / sku / 店铺 / 类目" />
+    <div v-if="emergencyOpen" class="rp-modal-backdrop" data-test="emergency-dialog">
+      <section class="rp-modal" role="dialog" aria-modal="true">
+        <h2 class="rp-modal__title">{{ t('blocklist.emergencyTitle') }}</h2>
+        <p class="rp-hint">{{ t('blocklist.emergencyRisk') }}</p>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('blocklist.emergencyDimension') }}</span>
+          <span class="rp-text-sm">
+            {{ dimensions.find((item) => item.key === activeTab)?.label }}
+          </span>
         </label>
-        <label v-if="activeTab === 'blocked_query'" class="field">
-          <span>匹配模式</span>
-          <select v-model="emergencyMatchMode" data-test="emergency-match-mode">
-            <option value="contains">contains（默认）</option>
-            <option value="exact">exact</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('blocklist.emergencyValue') }}</span>
+          <input
+            v-model="emergencyValue"
+            class="rp-input"
+            data-test="emergency-value"
+            :placeholder="t('blocklist.emergencyValuePlaceholder')"
+          />
+        </label>
+        <label v-if="activeTab === 'blocked_query'" class="rp-field">
+          <span class="rp-field__label">{{ t('blocklist.emergencyMatchMode') }}</span>
+          <select v-model="emergencyMatchMode" class="rp-select" data-test="emergency-match-mode">
+            <option value="contains">{{ t('enums.matchMode.contains') }}</option>
+            <option value="exact">{{ t('enums.matchMode.exact') }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>紧急原因（至少 5 个字符）</span>
-          <textarea v-model="emergencyReason" data-test="emergency-reason" rows="3" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('blocklist.emergencyReason') }}</span>
+          <textarea v-model="emergencyReason" class="rp-textarea" data-test="emergency-reason" rows="3" />
         </label>
-        <p v-if="emergencyError" class="error-text">{{ emergencyError }}</p>
-        <footer class="modal-actions">
-          <button type="button" class="secondary" @click="emergencyOpen = false">取消</button>
-          <button
-            type="button"
-            class="danger"
-            data-test="emergency-confirm"
-            :disabled="
-              submitting ||
-              emergencyReason.trim().length < 5 ||
-              !emergencyValue.trim()
-            "
+        <p v-if="emergencyError" class="rp-error-text">{{ errorText(emergencyError) }}</p>
+        <footer class="rp-modal__actions">
+          <AppButton variant="secondary" @click="emergencyOpen = false">
+            {{ t('common.cancel') }}
+          </AppButton>
+          <AppButton
+            variant="danger-ghost"
+            :confirm="false"
+            :disabled="submitting || emergencyReason.trim().length < 5 || !emergencyValue.trim()"
+            test-id="emergency-confirm"
             @click="submitEmergency(emergencyReason.trim())"
           >
-            立即生效
-          </button>
+            {{ t('blocklist.emergencyConfirm') }}
+          </AppButton>
         </footer>
       </section>
     </div>
 
+    <p v-if="restoreError" class="rp-error-text">{{ errorText(restoreError) }}</p>
     <ConfirmDialog
       :open="Boolean(restoreTarget)"
-      title="恢复历史黑名单版本"
+      :title="t('blocklist.restoreTitle')"
       test-id="restore-dialog"
       :min-reason="5"
-      reason-label="恢复原因（至少 5 个字符）"
+      :reason-label="t('blocklist.restoreReason')"
       reason-test="restore-reason"
       confirm-test="restore-confirm"
-      confirm-text="生成新版本并恢复"
+      :confirm-text="t('blocklist.restoreConfirm')"
       @cancel="restoreTarget = null"
       @confirm="submitRestore"
     >
-      将以 <code>{{ restoreTarget }}</code> 的快照生成新的生效版本。
+      {{ t('blocklist.restoreBody') }}
     </ConfirmDialog>
 
+    <p v-if="removeError" class="rp-error-text">{{ errorText(removeError) }}</p>
     <ConfirmDialog
       :open="Boolean(removeTarget)"
-      title="移除黑名单条目"
+      :title="t('blocklist.removeTitle')"
       test-id="remove-dialog"
       :min-reason="5"
-      reason-label="移除原因（至少 5 个字符）"
+      :reason-label="t('blocklist.removeReason')"
       reason-test="remove-reason"
       confirm-test="remove-confirm"
-      confirm-text="移除并生成新版本"
+      :confirm-text="t('blocklist.removeConfirm')"
       tone="danger"
       @cancel="removeTarget = null"
       @confirm="submitRemove"
     >
-      移除 <code>{{ removeTarget?.value }}</code> 会立即生成新的 gb-v 版本。
+      {{ t('blocklist.removeBody') }}
     </ConfirmDialog>
   </div>
 </template>

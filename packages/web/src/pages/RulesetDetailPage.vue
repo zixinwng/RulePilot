@@ -1,20 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { messageOf, useApi } from '../api/index.js';
-import type { Rule, Ruleset } from '../api/types.js';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../api/index.js';
+import { useErrorCopy } from '../composables/error-copy.js';
+import { formatDateTime } from '../composables/format.js';
+import type { Release, Rule, Ruleset } from '../api/types.js';
 import { useSessionStore } from '../stores/session.js';
 import PageHeader from '../components/PageHeader.vue';
+import FilterBar from '../components/FilterBar.vue';
+import DataTable from '../components/DataTable.vue';
+import type { DataColumn } from '../components/data-table.js';
 import StatusBadge from '../components/StatusBadge.vue';
-import ErrorNotice from '../components/ErrorNotice.vue';
+import AppButton from '../components/AppButton.vue';
+import ErrorState from '../components/ErrorState.vue';
+import TechnicalDetails from '../components/TechnicalDetails.vue';
 
 const props = defineProps<{ id: string }>();
 const api = useApi();
 const session = useSessionStore();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
 const ruleset = ref<Ruleset | null>(null);
 const rules = ref<Rule[]>([]);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
+const notice = ref<string | null>(null);
 const batchSummary = ref<string | null>(null);
 const filterType = ref('');
 const filterEnabled = ref('');
@@ -22,10 +33,13 @@ const filterExpiration = ref('');
 const filterSourceCluster = ref('');
 const selected = ref<string[]>([]);
 const busy = ref(false);
+const creatingVersion = ref(false);
+const createdVersion = ref<Release | null>(null);
 
 const canEdit = computed(() => session.can('editRules'));
-
 const now = Date.now();
+
+const types = ['rewrite', 'synonym', 'fallback', 'boost', 'bury', 'pin', 'block'];
 
 function expiryState(rule: Rule): 'expired' | 'expiring_soon' | 'active' {
   if (!rule.expires_at) return 'active';
@@ -49,6 +63,23 @@ const filteredRules = computed(() =>
   }),
 );
 
+const appliedCount = computed(
+  () =>
+    [filterType.value, filterEnabled.value, filterExpiration.value, filterSourceCluster.value].filter(
+      (value) => Boolean(value.trim()),
+    ).length,
+);
+
+const columns = computed<DataColumn[]>(() => [
+  { key: 'select', label: '', width: '32px' },
+  { key: 'type', label: t('rulesets.detail.columns.type') },
+  { key: 'match', label: t('rulesets.detail.columns.match') },
+  { key: 'priority', label: t('rulesets.detail.columns.priority'), align: 'right' },
+  { key: 'enabled', label: t('rulesets.detail.columns.enabled') },
+  { key: 'window', label: t('rulesets.detail.columns.window') },
+  { key: 'source', label: t('rulesets.detail.columns.source') },
+]);
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = null;
@@ -61,7 +92,7 @@ async function load(): Promise<void> {
     ruleset.value = rulesetResponse;
     rules.value = ruleResponse.items ?? [];
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
   }
@@ -82,10 +113,12 @@ async function batch(action: 'rule.batchEnable' | 'rule.batchDisable'): Promise<
       ruleset_id: props.id,
       ids: selected.value,
     })) as { updated?: number };
-    batchSummary.value = `已${action === 'rule.batchEnable' ? '启用' : '停用'} ${response.updated ?? selected.value.length} 条规则`;
+    batchSummary.value = t('rulesets.detail.batchSummary', {
+      count: response.updated ?? selected.value.length,
+    });
     await load();
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     busy.value = false;
   }
@@ -96,7 +129,30 @@ async function toggleRule(rule: Rule): Promise<void> {
     await api.action('rule.update', { id: rule.id, enabled: !rule.enabled });
     await load();
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
+  }
+}
+
+function resetFilters(): void {
+  filterType.value = '';
+  filterEnabled.value = '';
+  filterExpiration.value = '';
+  filterSourceCluster.value = '';
+}
+
+async function createVersion(): Promise<void> {
+  creatingVersion.value = true;
+  error.value = null;
+  try {
+    createdVersion.value = (await api.action('release.create', {
+      ruleset_id: props.id,
+    })) as Release;
+    notice.value = `${t('releases.versionCreated')} · ${createdVersion.value.ruleset_version}`;
+    await load();
+  } catch (caught) {
+    error.value = caught;
+  } finally {
+    creatingVersion.value = false;
   }
 }
 
@@ -104,154 +160,183 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      :title="ruleset?.name ?? '规则详情'"
-      eyebrow="Ruleset detail"
-      :subtitle="`slug ${ruleset?.slug ?? props.id} · 活跃版本 ${ruleset?.active_ruleset_version ?? 'draft'}`"
+      :eyebrow="t('pageTitles.rulesets')"
+      :title="ruleset?.name ?? t('pageTitles.rulesetDetail')"
+      :subtitle="
+        t('rulesets.detail.subtitle', {
+          version: ruleset?.active_ruleset_version ?? t('rulesets.detail.draftVersion'),
+          count: rules.length,
+        })
+      "
     >
-      <RouterLink class="button-link secondary" to="/rulesets">返回规则集</RouterLink>
+      <RouterLink class="rp-button rp-button--ghost" to="/rulesets" data-test="ruleset-back">
+        {{ t('rulesets.detail.back') }}
+      </RouterLink>
+      <AppButton
+        v-if="canEdit"
+        variant="primary"
+        :loading="creatingVersion"
+        test-id="create-version"
+        @click="createVersion"
+      >
+        {{ t('actions.createVersion') }}
+      </AppButton>
     </PageHeader>
 
-    <p v-if="!canEdit" class="hint readonly" data-test="readonly-notice">
-      当前角色为只读，所有编辑、启停与发布入口均已禁用。
+    <p v-if="!canEdit" class="rp-hint" data-test="readonly-notice">
+      {{ t('rulesets.detail.readonlyNotice') }}
     </p>
 
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="batchSummary" class="notice" data-test="batch-summary">{{ batchSummary }}</p>
+    <ErrorState
+      v-if="error"
+      :message="errorText(error)"
+      :code="errorCode(error)"
+      @retry="load"
+    />
+    <p v-if="batchSummary" class="rp-notice" data-test="batch-summary">{{ batchSummary }}</p>
 
-    <section class="panel filters">
-      <label class="field">
-        <span>原语类型</span>
-        <select v-model="filterType" data-test="filter-type">
-          <option value="">全部</option>
-          <option value="rewrite">rewrite</option>
-          <option value="synonym">synonym</option>
-          <option value="fallback">fallback</option>
-          <option value="boost">boost</option>
-          <option value="bury">bury</option>
-          <option value="pin">pin</option>
-          <option value="block">block</option>
+    <div v-if="notice" class="rp-panel rp-stack" data-test="version-notice">
+      <p class="rp-notice">{{ notice }}</p>
+      <TechnicalDetails
+        v-if="createdVersion"
+        test-id="version-details"
+        :open="true"
+        :entries="[
+          { label: t('technical.releaseVersion'), value: createdVersion.ruleset_version },
+          {
+            label: t('technical.conflictCode'),
+            value: `${createdVersion.conflict_summary.blocking?.length ?? 0} blocking / ${
+              createdVersion.conflict_summary.warnings?.length ?? 0
+            } warning`,
+          },
+        ]"
+      />
+      <RouterLink class="rp-button rp-button--secondary" to="/releases" data-test="version-go-releases">
+        {{ t('workbench.pipeline.viewRelease') }}
+      </RouterLink>
+    </div>
+
+    <FilterBar :applied-count="appliedCount" @reset="resetFilters">
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('rulesets.detail.filterType') }}</span>
+        <select v-model="filterType" class="rp-select" data-test="filter-type">
+          <option value="">{{ t('common.all') }}</option>
+          <option v-for="type in types" :key="type" :value="type">
+            {{ t(`enums.ruleType.${type}`) }}
+          </option>
         </select>
       </label>
-      <label class="field">
-        <span>启用状态</span>
-        <select v-model="filterEnabled" data-test="filter-enabled">
-          <option value="">全部</option>
-          <option value="true">已启用</option>
-          <option value="false">已停用</option>
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('rulesets.detail.filterEnabled') }}</span>
+        <select v-model="filterEnabled" class="rp-select" data-test="filter-enabled">
+          <option value="">{{ t('common.all') }}</option>
+          <option value="true">{{ t('common.enabled') }}</option>
+          <option value="false">{{ t('common.disabled') }}</option>
         </select>
       </label>
-      <label class="field">
-        <span>过期状态</span>
-        <select v-model="filterExpiration" data-test="filter-expiration">
-          <option value="">全部</option>
-          <option value="active">生效中</option>
-          <option value="expiring_soon">1 小时内过期</option>
-          <option value="expired">已过期</option>
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('rulesets.detail.filterExpiration') }}</span>
+        <select v-model="filterExpiration" class="rp-select" data-test="filter-expiration">
+          <option value="">{{ t('common.all') }}</option>
+          <option value="active">{{ t('rulesets.detail.expiration.active') }}</option>
+          <option value="expiring_soon">{{ t('rulesets.detail.expiration.expiring_soon') }}</option>
+          <option value="expired">{{ t('rulesets.detail.expiration.expired') }}</option>
         </select>
       </label>
-      <label class="field">
-        <span>来源簇</span>
-        <input v-model="filterSourceCluster" data-test="filter-source-cluster" placeholder="clu_01" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('rulesets.detail.filterSource') }}</span>
+        <input
+          v-model="filterSourceCluster"
+          class="rp-input"
+          data-test="filter-source-cluster"
+          :placeholder="t('rulesets.detail.filterSourcePlaceholder')"
+        />
       </label>
-      <div class="filter-actions">
-        <button
-          type="button"
-          class="secondary"
+      <template #actions>
+        <AppButton
+          variant="secondary"
+          size="sm"
           :disabled="!canEdit || !selected.length || busy"
-          data-test="batch-enable"
+          test-id="batch-enable"
           @click="batch('rule.batchEnable')"
         >
-          批量启用
-        </button>
-        <button
-          type="button"
-          class="secondary"
+          {{ t('rulesets.detail.batchEnable') }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
+          size="sm"
           :disabled="!canEdit || !selected.length || busy"
-          data-test="batch-disable"
+          test-id="batch-disable"
           @click="batch('rule.batchDisable')"
         >
-          批量停用
-        </button>
-      </div>
-    </section>
+          {{ t('rulesets.detail.batchDisable') }}
+        </AppButton>
+      </template>
+    </FilterBar>
 
-    <p v-if="loading" class="muted">加载规则…</p>
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th></th>
-            <th>类型</th>
-            <th>匹配</th>
-            <th>优先级</th>
-            <th>启用</th>
-            <th>时间窗口</th>
-            <th>来源</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="rule in filteredRules"
-            :key="rule.id"
-            :data-test="`rule-row-${rule.id}`"
-            :class="{ 'row-expired': expiryState(rule) === 'expired' }"
-          >
-            <td>
-              <input
-                type="checkbox"
-                :checked="selected.includes(rule.id)"
-                :disabled="!canEdit"
-                :data-test="`select-rule-${rule.id}`"
-                @change="toggleSelection(rule.id, ($event.target as HTMLInputElement).checked)"
-              />
-            </td>
-            <td><StatusBadge tone="info">{{ rule.type }}</StatusBadge></td>
-            <td>
-              <code>{{ rule.match.mode }}</code>
-              <span class="muted">{{ rule.match.pattern || 'any' }}</span>
-            </td>
-            <td>{{ rule.priority }}</td>
-            <td>
-              <label class="switch">
-                <input
-                  type="checkbox"
-                  :checked="rule.enabled"
-                  :disabled="!canEdit"
-                  :data-test="`toggle-rule-${rule.id}`"
-                  @change="toggleRule(rule)"
-                />
-                {{ rule.enabled ? '启用' : '停用' }}
-              </label>
-            </td>
-            <td>
-              <span class="muted">{{ rule.starts_at ?? '—' }} → {{ rule.expires_at ?? '∞' }}</span>
-              <StatusBadge
-                v-if="expiryState(rule) === 'expired'"
-                tone="danger"
-                :data-test="`expiry-warning-${rule.id}`"
-              >
-                已过期
-              </StatusBadge>
-              <StatusBadge
-                v-else-if="expiryState(rule) === 'expiring_soon'"
-                tone="warning"
-                :data-test="`expiry-warning-${rule.id}`"
-              >
-                即将过期
-              </StatusBadge>
-            </td>
-            <td>
-              <span v-if="rule.source_cluster_id"><code>{{ rule.source_cluster_id }}</code></span>
-              <span v-else class="muted">—</span>
-            </td>
-          </tr>
-          <tr v-if="!filteredRules.length">
-            <td colspan="7" class="muted">没有符合筛选条件的规则。</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      :columns="columns"
+      :rows="filteredRules as unknown as Array<Record<string, unknown>>"
+      :loading="loading"
+      row-test-prefix="rule-row"
+      :empty-title="t('rulesets.detail.empty')"
+      :empty-description="t('rulesets.detail.emptyHint')"
+      test-id="rules-table"
+    >
+      <template #cell-select="{ row }">
+        <input
+          type="checkbox"
+          :checked="selected.includes(String(row.id))"
+          :disabled="!canEdit"
+          :aria-label="t('rulesets.detail.selectRule')"
+          :data-test="`select-rule-${row.id}`"
+          @change="toggleSelection(String(row.id), ($event.target as HTMLInputElement).checked)"
+        />
+      </template>
+      <template #cell-type="{ row }">
+        <StatusBadge tone="info">{{ t(`enums.ruleType.${row.type}`) }}</StatusBadge>
+      </template>
+      <template #cell-match="{ row }">
+        <span class="rp-text-sm">{{ t(`enums.matchMode.${(row as unknown as Rule).match.mode}`) }}</span>
+        <code class="rp-subtle">{{ (row as unknown as Rule).match.pattern || t('drawer.anyQuery') }}</code>
+      </template>
+      <template #cell-enabled="{ row }">
+        <label class="rp-checkbox">
+          <input
+            type="checkbox"
+            :checked="(row as unknown as Rule).enabled"
+            :disabled="!canEdit"
+            :data-test="`toggle-rule-${row.id}`"
+            @change="toggleRule(row as unknown as Rule)"
+          />
+          {{ (row as unknown as Rule).enabled ? t('common.enabled') : t('common.disabled') }}
+        </label>
+      </template>
+      <template #cell-window="{ row }">
+        <span class="rp-subtle rp-text-xs">
+          {{ formatDateTime((row as unknown as Rule).starts_at) }} →
+          {{ (row as unknown as Rule).expires_at ? formatDateTime((row as unknown as Rule).expires_at) : t('rulesets.detail.unlimited') }}
+        </span>
+        <StatusBadge
+          v-if="expiryState(row as unknown as Rule) !== 'active'"
+          :tone="expiryState(row as unknown as Rule) === 'expired' ? 'danger' : 'warning'"
+          :data-test="`expiry-warning-${row.id}`"
+        >
+          {{
+            expiryState(row as unknown as Rule) === 'expired'
+              ? t('rulesets.detail.expiredWarning')
+              : t('rulesets.detail.expiringWarning')
+          }}
+        </StatusBadge>
+      </template>
+      <template #cell-source="{ row }">
+        <code v-if="(row as unknown as Rule).source_cluster_id">
+          {{ (row as unknown as Rule).source_cluster_id }}
+        </code>
+        <span v-else class="rp-subtle">—</span>
+      </template>
+    </DataTable>
   </div>
 </template>

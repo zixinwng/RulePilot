@@ -85,8 +85,20 @@ export const useSessionStore = defineStore('session', {
         this.loading = false;
       }
     },
-    async logout(): Promise<void> {
+    async refresh(): Promise<void> {
+      this.loading = true;
+      this.error = null;
       try {
+        const me = (await getApi().me()) as MeResponse;
+        this.apply(me);
+      } catch (error) {
+        this.error = messageOf(error);
+        throw error;
+      } finally {
+        this.loading = false;
+      }
+    },
+    async logout(): Promise<void> {      try {
         await getApi().logout();
       } catch {
         // Best effort: clear local state even if the session already expired.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { Rule, SearchItem } from '../api/types.js';
 import ItemPicker from './ItemPicker.vue';
 import StatusBadge from './StatusBadge.vue';
@@ -18,6 +19,8 @@ const emit = defineEmits<{
   create: [input: Record<string, unknown>];
   toggle: [rule: Rule];
 }>();
+
+const { t } = useI18n();
 
 const type = ref('synonym');
 const matchMode = ref('exact');
@@ -58,7 +61,11 @@ function buildPayload(): Record<string, unknown> {
       return { direction: synonymDirection.value, terms: split(synonymTerms.value) };
     case 'fallback':
       return fallbackStrategy.value === 'inject_items'
-        ? { min_results: Number(fallbackMin.value), strategy: 'inject_items', item_ids: fallbackItemIds.value }
+        ? {
+            min_results: Number(fallbackMin.value),
+            strategy: 'inject_items',
+            item_ids: fallbackItemIds.value,
+          }
         : {
             min_results: Number(fallbackMin.value),
             strategy: 'fallback_query',
@@ -94,15 +101,19 @@ function submit(): void {
   const payload = buildPayload();
   const matchPattern = matchMode.value === 'any' ? '' : pattern.value.trim() || props.query;
   if (type.value === 'synonym' && (payload.terms as string[]).length < 2) {
-    formError.value = 'synonym 需要至少两个词';
+    formError.value = t('drawer.synonymError');
     return;
   }
-  if (type.value === 'fallback' && fallbackStrategy.value === 'inject_items' && fallbackItemIds.value.length === 0) {
-    formError.value = '请通过商品选择器添加兜底商品';
+  if (
+    type.value === 'fallback' &&
+    fallbackStrategy.value === 'inject_items' &&
+    fallbackItemIds.value.length === 0
+  ) {
+    formError.value = t('drawer.fallbackError');
     return;
   }
   if (type.value === 'pin' && !pinItemId.value) {
-    formError.value = '请通过商品选择器选择置顶商品';
+    formError.value = t('drawer.pinError');
     return;
   }
   emit('create', {
@@ -134,18 +145,22 @@ function moveItem(index: number, direction: -1 | 1): void {
 </script>
 
 <template>
-  <aside class="panel rule-drawer">
-    <header class="panel-head">
-      <h2>命中规则</h2>
-      <span class="badge badge-neutral">{{ props.rules.length }} 条</span>
+  <aside class="rp-panel rp-stack">
+    <header class="rp-panel__head">
+      <h2 class="rp-panel__title">{{ t('drawer.title') }}</h2>
+      <StatusBadge tone="neutral">{{ t('drawer.count', { count: props.rules.length }) }}</StatusBadge>
     </header>
-    <ul class="rule-list">
+    <ul class="rp-stack" style="list-style: none; margin: 0; padding: 0">
       <li v-for="rule in props.rules" :key="rule.id" :data-test="`matched-rule-${rule.id}`">
-        <div class="rule-line">
-          <StatusBadge :tone="rule.enabled ? 'success' : 'neutral'">{{ rule.type }}</StatusBadge>
-          <code>{{ rule.match.mode }}</code>
-          <span class="muted">P{{ rule.priority }}</span>
-          <label class="switch">
+        <div class="rp-inline">
+          <StatusBadge :tone="rule.enabled ? 'success' : 'neutral'">
+            {{ t(`enums.ruleType.${rule.type}`) }}
+          </StatusBadge>
+          <span class="rp-subtle">
+            {{ t(`enums.matchMode.${rule.match.mode}`) }}
+          </span>
+          <span class="rp-subtle">{{ t('drawer.priorityShort', { value: rule.priority }) }}</span>
+          <label class="rp-checkbox">
             <input
               type="checkbox"
               :checked="rule.enabled"
@@ -153,174 +168,245 @@ function moveItem(index: number, direction: -1 | 1): void {
               :data-test="`rule-toggle-${rule.id}`"
               @change="emit('toggle', rule)"
             />
-            启用
+            {{ t('drawer.toggle') }}
           </label>
         </div>
-        <p class="rule-pattern">{{ rule.match.pattern || 'any' }}</p>
-        <p v-if="rule.expires_at" class="muted">过期：{{ rule.expires_at }}</p>
-        <p v-if="rule.source_cluster_id" class="muted">来源簇 {{ rule.source_cluster_id }}</p>
+        <p class="rp-text-sm">{{ rule.match.pattern || t('drawer.anyQuery') }}</p>
+        <p v-if="rule.expires_at" class="rp-subtle rp-text-xs">
+          {{ t('drawer.expiresAt', { value: rule.expires_at }) }}
+        </p>
+        <p v-if="rule.source_cluster_id" class="rp-subtle rp-text-xs">
+          {{ t('drawer.sourceCluster', { value: rule.source_cluster_id }) }}
+        </p>
       </li>
-      <li v-if="!props.rules.length" class="muted">当前查询暂无命中规则。</li>
+      <li v-if="!props.rules.length" class="rp-muted rp-text-sm">{{ t('drawer.matchedEmpty') }}</li>
     </ul>
 
-    <section class="rule-authoring">
-      <h3>一键新增规则</h3>
-      <div class="grid-2">
-        <label class="field">
-          <span>原语类型</span>
-          <select v-model="type" data-test="rule-type">
-            <option value="synonym">synonym 同义词</option>
-            <option value="rewrite">rewrite 改写</option>
-            <option value="fallback">fallback 兜底</option>
-            <option value="boost">boost 加权</option>
-            <option value="bury">bury 降权</option>
-            <option value="pin">pin 置顶</option>
-            <option value="block">block 屏蔽</option>
+    <section class="rp-stack">
+      <h3 class="rp-panel__title">{{ t('drawer.authoringTitle') }}</h3>
+      <div class="rp-grid rp-grid--2">
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.type') }}</span>
+          <select v-model="type" class="rp-select" data-test="rule-type">
+            <option value="synonym">{{ t('enums.ruleType.synonym') }}</option>
+            <option value="rewrite">{{ t('enums.ruleType.rewrite') }}</option>
+            <option value="fallback">{{ t('enums.ruleType.fallback') }}</option>
+            <option value="boost">{{ t('enums.ruleType.boost') }}</option>
+            <option value="bury">{{ t('enums.ruleType.bury') }}</option>
+            <option value="pin">{{ t('enums.ruleType.pin') }}</option>
+            <option value="block">{{ t('enums.ruleType.block') }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>匹配模式</span>
-          <select v-model="matchMode" data-test="rule-match-mode">
-            <option value="exact">exact</option>
-            <option value="contains">contains</option>
-            <option value="any">any</option>
-            <option value="regex">regex</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.matchMode') }}</span>
+          <select v-model="matchMode" class="rp-select" data-test="rule-match-mode">
+            <option value="exact">{{ t('enums.matchMode.exact') }}</option>
+            <option value="contains">{{ t('enums.matchMode.contains') }}</option>
+            <option value="any">{{ t('enums.matchMode.any') }}</option>
+            <option value="regex">{{ t('enums.matchMode.regex') }}</option>
           </select>
         </label>
       </div>
-      <label v-if="matchMode !== 'any'" class="field">
-        <span>匹配 Query</span>
-        <input v-model="pattern" data-test="rule-pattern" :placeholder="props.query || 'iphone16pro'" />
+      <label v-if="matchMode !== 'any'" class="rp-field">
+        <span class="rp-field__label">{{ t('drawer.matchPattern') }}</span>
+        <input
+          v-model="pattern"
+          class="rp-input"
+          data-test="rule-pattern"
+          :placeholder="props.query || t('drawer.queryPlaceholder')"
+        />
       </label>
 
       <template v-if="type === 'synonym'">
-        <label class="field">
-          <span>扩展方向</span>
-          <select v-model="synonymDirection">
-            <option value="one_way">one_way</option>
-            <option value="two_way">two_way</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.synonymDirection') }}</span>
+          <select v-model="synonymDirection" class="rp-select">
+            <option value="one_way">{{ t('drawer.oneWay') }}</option>
+            <option value="two_way">{{ t('drawer.twoWay') }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>词组（逗号分隔，至少两个）</span>
-          <input v-model="synonymTerms" data-test="rule-synonym-terms" placeholder="苹果16 pro, iphone 16 pro" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.synonymTerms') }}</span>
+          <input
+            v-model="synonymTerms"
+            class="rp-input"
+            data-test="rule-synonym-terms"
+            :placeholder="t('drawer.synonymTermsPlaceholder')"
+          />
         </label>
       </template>
 
-      <label v-if="type === 'rewrite'" class="field">
-        <span>目标 Query</span>
-        <input v-model="rewriteTarget" data-test="rule-rewrite-target" placeholder="苹果16 pro" />
+      <label v-if="type === 'rewrite'" class="rp-field">
+        <span class="rp-field__label">{{ t('drawer.rewriteTarget') }}</span>
+        <input
+          v-model="rewriteTarget"
+          class="rp-input"
+          data-test="rule-rewrite-target"
+          :placeholder="t('drawer.synonymTermsPlaceholder')"
+        />
       </label>
 
       <template v-if="type === 'fallback'">
-        <label class="field">
-          <span>兜底策略</span>
-          <select v-model="fallbackStrategy">
-            <option value="inject_items">inject_items</option>
-            <option value="fallback_query">fallback_query</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.fallbackStrategy') }}</span>
+          <select v-model="fallbackStrategy" class="rp-select">
+            <option value="inject_items">{{ t('drawer.injectItems') }}</option>
+            <option value="fallback_query">{{ t('drawer.fallbackQuery') }}</option>
           </select>
         </label>
-        <label v-if="fallbackStrategy === 'fallback_query'" class="field">
-          <span>兜底 Query</span>
-          <input v-model="fallbackQuery" placeholder="苹果手机" />
+        <label v-if="fallbackStrategy === 'fallback_query'" class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.fallbackQueryLabel') }}</span>
+          <input
+            v-model="fallbackQuery"
+            class="rp-input"
+            :placeholder="t('drawer.fallbackQueryPlaceholder')"
+          />
         </label>
-        <div v-if="fallbackStrategy === 'inject_items'" class="field">
-          <span>兜底商品（可视化选择，杜绝手抄 ID）</span>
-          <div class="picked-items">
-            <span v-for="(id, index) in fallbackItemIds" :key="id" class="picked-item">
+        <div v-if="fallbackStrategy === 'inject_items'" class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.fallbackItems') }}</span>
+          <div class="rp-inline">
+            <span v-for="(id, index) in fallbackItemIds" :key="id" class="rp-inline">
               <code>{{ id }}</code>
-              <button type="button" class="mini" :disabled="index === 0" @click="moveItem(index, -1)">↑</button>
               <button
                 type="button"
-                class="mini"
+                class="rp-button rp-button--ghost rp-button--sm"
+                :disabled="index === 0"
+                :aria-label="t('drawer.moveUp')"
+                @click="moveItem(index, -1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="rp-button rp-button--ghost rp-button--sm"
                 :disabled="index === fallbackItemIds.length - 1"
+                :aria-label="t('drawer.moveDown')"
                 @click="moveItem(index, 1)"
               >
                 ↓
               </button>
-              <button type="button" class="mini" @click="fallbackItemIds.splice(index, 1)">移除</button>
+              <button
+                type="button"
+                class="rp-button rp-button--ghost rp-button--sm"
+                @click="fallbackItemIds.splice(index, 1)"
+              >
+                {{ t('drawer.remove') }}
+              </button>
             </span>
-            <button type="button" class="secondary" data-test="rule-pick-items" @click="pickerMode = 'fallback'">
-              选择商品
+            <button
+              type="button"
+              class="rp-button rp-button--secondary rp-button--sm"
+              data-test="rule-pick-items"
+              @click="pickerMode = 'fallback'"
+            >
+              {{ t('drawer.selectItems') }}
             </button>
           </div>
         </div>
-        <label class="field">
-          <span>最少结果数</span>
-          <input v-model.number="fallbackMin" type="number" min="1" max="100" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.minResults') }}</span>
+          <input v-model.number="fallbackMin" class="rp-input" type="number" min="1" max="100" />
         </label>
       </template>
 
       <template v-if="type === 'boost' || type === 'bury'">
-        <label class="field">
-          <span>作用维度</span>
-          <select v-model="adjustmentScope">
-            <option value="categories">categories 类目</option>
-            <option value="brands">brands 品牌</option>
-            <option value="items">items 商品</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.scope') }}</span>
+          <select v-model="adjustmentScope" class="rp-select">
+            <option value="categories">{{ t('drawer.scopeCategories') }}</option>
+            <option value="brands">{{ t('drawer.scopeBrands') }}</option>
+            <option value="items">{{ t('drawer.scopeItems') }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>维度值（逗号分隔）</span>
-          <input v-model="adjustmentValues" data-test="rule-adjust-values" placeholder="手机, 配件" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.values') }}</span>
+          <input
+            v-model="adjustmentValues"
+            class="rp-input"
+            data-test="rule-adjust-values"
+            :placeholder="t('drawer.valuesPlaceholder')"
+          />
         </label>
-        <div class="grid-2">
-          <label class="field">
-            <span>调整模式</span>
-            <select v-model="adjustmentMode" data-test="rule-adjust-mode">
-              <option v-if="type === 'boost'" value="multiply">multiply</option>
-              <option v-if="type === 'boost'" value="add">add</option>
-              <option v-if="type === 'bury'" value="multiply">multiply</option>
-              <option v-if="type === 'bury'" value="demote_to_bottom">demote_to_bottom</option>
+        <div class="rp-grid rp-grid--2">
+          <label class="rp-field">
+            <span class="rp-field__label">{{ t('drawer.adjustMode') }}</span>
+            <select v-model="adjustmentMode" class="rp-select" data-test="rule-adjust-mode">
+              <option v-if="type === 'boost'" value="multiply">
+                {{ t('enums.boostMode.multiply') }}
+              </option>
+              <option v-if="type === 'boost'" value="add">{{ t('enums.boostMode.add') }}</option>
+              <option v-if="type === 'bury'" value="multiply">
+                {{ t('enums.buryMode.multiply') }}
+              </option>
+              <option v-if="type === 'bury'" value="demote_to_bottom">
+                {{ t('enums.buryMode.demote_to_bottom') }}
+              </option>
             </select>
           </label>
-          <label v-if="adjustmentMode !== 'demote_to_bottom'" class="field">
-            <span>权重</span>
-            <input v-model.number="adjustmentWeight" type="number" step="0.1" min="0.01" max="10" />
+          <label v-if="adjustmentMode !== 'demote_to_bottom'" class="rp-field">
+            <span class="rp-field__label">{{ t('drawer.weight') }}</span>
+            <input
+              v-model.number="adjustmentWeight"
+              class="rp-input"
+              type="number"
+              step="0.1"
+              min="0.01"
+              max="10"
+            />
           </label>
         </div>
       </template>
 
       <template v-if="type === 'pin'">
-        <div class="field">
-          <span>置顶商品</span>
-          <div class="picked-items">
+        <div class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.pinItem') }}</span>
+          <div class="rp-inline">
             <code v-if="pinItemId" data-test="rule-pin-item">{{ pinItemId }}</code>
-            <button type="button" class="secondary" data-test="rule-pick-pin" @click="pickerMode = 'pin'">
-              选择商品
+            <button
+              type="button"
+              class="rp-button rp-button--secondary rp-button--sm"
+              data-test="rule-pick-pin"
+              @click="pickerMode = 'pin'"
+            >
+              {{ t('drawer.selectItems') }}
             </button>
           </div>
         </div>
-        <label class="field">
-          <span>坑位（1-based）</span>
-          <input v-model.number="pinPosition" type="number" min="1" max="1000" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.position') }}</span>
+          <input v-model.number="pinPosition" class="rp-input" type="number" min="1" max="1000" />
+          <span class="rp-field__hint">{{ t('drawer.positionHint') }}</span>
         </label>
       </template>
 
       <template v-if="type === 'block'">
-        <label class="field">
-          <span>屏蔽维度</span>
-          <select v-model="blockScope">
-            <option value="items">items</option>
-            <option value="categories">categories</option>
-            <option value="brands">brands</option>
-            <option value="shops">shops</option>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.blockScope') }}</span>
+          <select v-model="blockScope" class="rp-select">
+            <option value="items">{{ t('drawer.scopeItems') }}</option>
+            <option value="categories">{{ t('drawer.scopeCategories') }}</option>
+            <option value="brands">{{ t('drawer.scopeBrands') }}</option>
+            <option value="shops">{{ t('drawer.scopeShops') }}</option>
           </select>
         </label>
-        <label class="field">
-          <span>维度值（逗号分隔）</span>
-          <input v-model="blockValues" placeholder="sku_bad_1" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.blockValues') }}</span>
+          <input
+            v-model="blockValues"
+            class="rp-input"
+            :placeholder="t('drawer.blockValuesPlaceholder')"
+          />
         </label>
       </template>
 
-      <div class="grid-2">
-        <label class="field">
-          <span>优先级</span>
-          <input v-model.number="priority" type="number" />
+      <div class="rp-grid rp-grid--2">
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('rulesets.detail.columns.priority') }}</span>
+          <input v-model.number="priority" class="rp-input" type="number" />
         </label>
-        <label class="field">
-          <span>过期时间</span>
-          <input v-model="expiresAt" type="datetime-local" />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('drawer.expiresAtLabel') }}</span>
+          <input v-model="expiresAt" class="rp-input" type="datetime-local" />
         </label>
       </div>
 
@@ -330,9 +416,15 @@ function moveItem(index: number, direction: -1 | 1): void {
         :multiple="pickerMode === 'fallback'"
         @select="onPick"
       />
-      <p v-if="formError" class="error-text">{{ formError }}</p>
-      <button type="button" class="primary" :disabled="!props.canEdit" data-test="rule-create" @click="submit">
-        写入草稿规则
+      <p v-if="formError" class="rp-error-text">{{ formError }}</p>
+      <button
+        type="button"
+        class="rp-button rp-button--secondary rp-button--block"
+        :disabled="!props.canEdit"
+        data-test="rule-create"
+        @click="submit"
+      >
+        {{ t('drawer.createRule') }}
       </button>
     </section>
   </aside>

@@ -1,14 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { messageOf, useApi } from '../api/index.js';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../api/index.js';
+import { useErrorCopy } from '../composables/error-copy.js';
+import { formatNumber, formatPercent } from '../composables/format.js';
 import type { Release, SisterLink, TenantSettings } from '../api/types.js';
 import { useSessionStore } from '../stores/session.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import ErrorNotice from '../components/ErrorNotice.vue';
+import AppButton from '../components/AppButton.vue';
+import ErrorState from '../components/ErrorState.vue';
+import AppSkeleton from '../components/AppSkeleton.vue';
+import EmptyState from '../components/EmptyState.vue';
+import TechnicalDetails from '../components/TechnicalDetails.vue';
 
 const api = useApi();
 const session = useSessionStore();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
 const links = ref<SisterLink[]>([]);
 const releases = ref<Release[]>([]);
@@ -17,14 +26,18 @@ const settings = ref<TenantSettings>({
   require_two_person_approval: true,
 });
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const refreshing = ref<string | null>(null);
 const notice = ref<string | null>(null);
+const submitTarget = ref<Release | null>(null);
+const gateMode = ref<'fast_llm' | 'hybrid_async'>('fast_llm');
+const submitting = ref(false);
 
 const qjConnected = computed(() =>
   links.value.some((link) => link.type === 'queryjudge' && link.enabled),
 );
 const canToggle = computed(() => session.can('admin'));
+const canSubmit = computed(() => session.can('editRules'));
 const gateReleases = computed(() =>
   releases.value.filter(
     (release) => release.gate_run_id || release.gate_verdict || release.status === 'draft',
@@ -36,21 +49,6 @@ function verdictTone(verdict: string | null | undefined): 'success' | 'danger' |
   if (verdict === 'fail') return 'danger';
   if (verdict === 'inconclusive') return 'warning';
   return 'neutral';
-}
-
-function verdictLabel(verdict: string | null | undefined): string {
-  if (verdict === 'pass') return 'Pass';
-  if (verdict === 'fail') return 'Fail';
-  if (verdict === 'inconclusive') return 'Inconclusive';
-  return '未提交';
-}
-
-function metric(value: number | undefined, digits = 3): string {
-  return value === undefined ? '—' : value.toFixed(digits);
-}
-
-function percent(value: number | undefined): string {
-  return value === undefined ? '—' : `${(value * 100).toFixed(1)}%`;
 }
 
 async function load(): Promise<void> {
@@ -66,7 +64,7 @@ async function load(): Promise<void> {
     releases.value = releaseResponse.items ?? [];
     settings.value = settingsResponse;
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
   }
@@ -80,10 +78,10 @@ async function toggleGate(event: Event): Promise<void> {
     settings.value = (await api.action('tenant.updateSettings', {
       require_qj_gate_for_production: checked,
     })) as TenantSettings;
-    notice.value = checked ? '生产发布已强制要求 QueryJudge 门禁通过。' : '已关闭生产发布强制门禁。';
+    notice.value = checked ? t('gates.toggleOn') : t('gates.toggleOff');
   } catch (caught) {
     settings.value.require_qj_gate_for_production = previous;
-    error.value = messageOf(caught);
+    error.value = caught;
   }
 }
 
@@ -97,11 +95,31 @@ async function refresh(release: Release): Promise<void> {
     releases.value = releases.value.map((entry) =>
       entry.ruleset_version === updated.ruleset_version ? updated : entry,
     );
-    notice.value = `已刷新 ${release.ruleset_version} 的门禁结果。`;
+    notice.value = t('gates.refreshed');
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     refreshing.value = null;
+  }
+}
+
+async function submitGate(): Promise<void> {
+  const release = submitTarget.value;
+  if (!release) return;
+  submitting.value = true;
+  error.value = null;
+  try {
+    await api.action('release.submitGate', {
+      ruleset_version: release.ruleset_version,
+      mode: gateMode.value,
+    });
+    notice.value = `${t('gates.submitted')} · ${release.ruleset_version}`;
+    submitTarget.value = null;
+    await load();
+  } catch (caught) {
+    error.value = caught;
+  } finally {
+    submitting.value = false;
   }
 }
 
@@ -109,19 +127,19 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      eyebrow="QueryJudge gates"
-      title="QueryJudge 门禁中心"
-      subtitle="查看发布前离线回归门禁的 verdict、NDCG 变化、零结果与退化词，并在回调丢失时手动刷新。"
+      :eyebrow="t('nav.groups.run')"
+      :title="t('gates.title')"
+      :subtitle="t('gates.subtitle')"
     >
       <StatusBadge :tone="qjConnected ? 'success' : 'warning'">
-        QueryJudge {{ qjConnected ? '已连接' : '未连接' }}
+        {{ qjConnected ? t('gates.connected') : t('common.notConnected') }}
       </StatusBadge>
     </PageHeader>
 
-    <section v-if="qjConnected" class="panel settings-row">
-      <label class="switch">
+    <section v-if="qjConnected" class="rp-panel rp-inline">
+      <label class="rp-checkbox">
         <input
           type="checkbox"
           :checked="settings.require_qj_gate_for_production"
@@ -129,106 +147,179 @@ onMounted(load);
           data-test="gate-toggle"
           @change="toggleGate"
         />
-        生产发布必须通过 QueryJudge 门禁
+        {{ t('gates.mandatoryToggle') }}
       </label>
-      <span v-if="!canToggle" class="hint">仅 tenant_admin 可修改租户发布设置。</span>
+      <span v-if="!canToggle" class="rp-hint">{{ t('gates.adminOnly') }}</span>
     </section>
-    <section v-else class="panel not-connected" data-test="gate-not-connected">
+    <section v-else class="rp-panel rp-stack" data-test="gate-not-connected">
       <div>
-        <h2>QueryJudge 未连接</h2>
-        <p class="muted">门禁入口与强制门禁开关不可用；生产发布继续走人工审批。</p>
+        <h2 class="rp-panel__title">{{ t('gates.notConnectedTitle') }}</h2>
+        <p class="rp-hint">{{ t('gates.notConnectedBody') }}</p>
       </div>
-      <RouterLink class="button-link secondary" to="/admin/integrations">配置集成</RouterLink>
+      <RouterLink class="rp-button rp-button--secondary" to="/admin/integrations">
+        {{ t('gates.setup') }}
+      </RouterLink>
     </section>
 
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="notice" class="notice">{{ notice }}</p>
-    <p v-if="loading" class="muted">加载门禁状态…</p>
+    <ErrorState v-if="error" :message="errorText(error)" :code="errorCode(error)" @retry="load" />
+    <p v-if="notice" class="rp-notice" role="status">{{ notice }}</p>
+    <AppSkeleton v-if="loading" />
 
-    <div class="gate-grid">
+    <div v-else-if="gateReleases.length" class="rp-grid rp-grid--2">
       <section
         v-for="release in gateReleases"
         :key="release.ruleset_version"
-        class="panel gate-card"
+        class="rp-panel rp-stack"
         :data-test="`gate-card-${release.ruleset_version}`"
       >
-        <header class="panel-head">
+        <header class="rp-panel__head">
           <div>
-            <h2>{{ release.ruleset_version }}</h2>
-            <p class="muted">
-              {{ release.gate_mode ?? release.gate_result?.mode ?? '—' }} ·
-              <code>{{ release.gate_run_id ?? '未提交' }}</code>
+            <h2 class="rp-panel__title">{{ release.ruleset_version }}</h2>
+            <p class="rp-panel__subtitle">
+              {{ t(`enums.gateMode.${release.gate_mode ?? release.gate_result?.mode ?? 'fast_llm'}`) }}
             </p>
           </div>
           <StatusBadge
             :tone="verdictTone(release.gate_verdict)"
             :data-test="`gate-verdict-${release.ruleset_version}`"
           >
-            {{ verdictLabel(release.gate_verdict) }}
+            {{ t(`enums.gateVerdict.${release.gate_verdict ?? 'none'}`) }}
           </StatusBadge>
         </header>
 
-        <dl v-if="release.gate_result?.metrics" class="metric-grid" :data-test="`gate-metrics-${release.ruleset_version}`">
-          <div><dt>Baseline NDCG</dt><dd>{{ metric(release.gate_result.metrics.baseline_ndcg) }}</dd></div>
-          <div><dt>Candidate NDCG</dt><dd>{{ metric(release.gate_result.metrics.candidate_ndcg) }}</dd></div>
-          <div><dt>Δ NDCG</dt><dd>{{ metric(release.gate_result.metrics.ndcg_delta) }}</dd></div>
-          <div>
-            <dt>零结果变化</dt>
-            <dd>{{ metric(release.gate_result.metrics.zero_result_rate_delta) }}</dd>
+        <dl
+          v-if="release.gate_result?.metrics"
+          class="rp-metric-grid"
+          :data-test="`gate-metrics-${release.ruleset_version}`"
+        >
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.baseline') }}</dt>
+            <dd class="rp-metric__value">
+              {{ formatNumber(release.gate_result.metrics.baseline_ndcg) }}
+            </dd>
           </div>
-          <div>
-            <dt>目标改善比例</dt>
-            <dd>{{ percent(release.gate_result.metrics.target_improved_ratio) }}</dd>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.candidate') }}</dt>
+            <dd class="rp-metric__value">
+              {{ formatNumber(release.gate_result.metrics.candidate_ndcg) }}
+            </dd>
           </div>
-          <div>
-            <dt>退化词数</dt>
-            <dd>{{ release.gate_result.metrics.regressed_query_count ?? 0 }}</dd>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.delta') }}</dt>
+            <dd class="rp-metric__value">{{ formatNumber(release.gate_result.metrics.ndcg_delta) }}</dd>
+          </div>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.zeroResult') }}</dt>
+            <dd class="rp-metric__value">
+              {{ formatNumber(release.gate_result.metrics.zero_result_rate_delta) }}
+            </dd>
+          </div>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.improved') }}</dt>
+            <dd class="rp-metric__value">
+              {{ formatPercent(release.gate_result.metrics.target_improved_ratio) }}
+            </dd>
+          </div>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('gates.metrics.regressed') }}</dt>
+            <dd class="rp-metric__value">
+              {{ release.gate_result.metrics.regressed_query_count ?? 0 }}
+            </dd>
           </div>
         </dl>
-        <p v-else class="muted">尚未收到门禁指标回调。</p>
+        <p v-else class="rp-hint">{{ t('gates.pendingMetrics') }}</p>
+
+        <p class="rp-field__hint">{{ t('gates.metricsHint') }}</p>
 
         <div :data-test="`gate-regressions-${release.ruleset_version}`">
-          <h3>失败检查与退化词</h3>
-          <ul class="compact-list">
+          <h3 class="rp-panel__title">{{ t('gates.failedChecks') }}</h3>
+          <ul class="rp-diff-list">
             <li v-for="check in release.gate_result?.failed_checks ?? []" :key="check.code">
-              <StatusBadge tone="danger">{{ check.code }}</StatusBadge>
-              <code>{{ JSON.stringify(check.detail ?? {}) }}</code>
+              <StatusBadge tone="danger">{{ t('gates.failedCheck') }}</StatusBadge>
+              <code>{{ check.code }}</code>
             </li>
-            <li
-              v-for="query in release.gate_result?.regressed_queries ?? []"
-              :key="query.query"
-            >
-              <StatusBadge tone="warning">regressed</StatusBadge>
+            <li v-for="query in release.gate_result?.regressed_queries ?? []" :key="query.query">
+              <StatusBadge tone="warning">{{ t('gates.regressedQuery') }}</StatusBadge>
               <code>{{ query.query }}</code>
-              <span class="muted">Δ {{ query.delta ?? '—' }}</span>
+              <span class="rp-muted">Δ {{ query.delta ?? '—' }}</span>
             </li>
             <li
               v-if="
                 !(release.gate_result?.failed_checks?.length ?? 0) &&
                 !(release.gate_result?.regressed_queries?.length ?? 0)
               "
-              class="muted"
+              class="rp-muted"
             >
-              无失败检查或退化词。
+              {{ t('gates.noFailures') }}
             </li>
           </ul>
         </div>
 
-        <footer class="card-footer">
-          <button
-            type="button"
-            class="secondary"
+        <TechnicalDetails
+          :entries="[
+            { label: t('technical.gateRun'), value: release.gate_run_id ?? '—' },
+            { label: t('technical.releaseVersion'), value: release.ruleset_version },
+          ]"
+        />
+
+        <footer class="rp-inline">
+          <AppButton
+            v-if="canSubmit && !release.gate_run_id"
+            variant="secondary"
+            size="sm"
+            :test-id="`gate-submit-${release.ruleset_version}`"
+            @click="submitTarget = release; gateMode = 'fast_llm'"
+          >
+            {{ t('gates.submit') }}
+          </AppButton>
+          <AppButton
+            variant="secondary"
+            size="sm"
             :disabled="!release.gate_run_id || refreshing === release.ruleset_version"
-            :data-test="`gate-refresh-${release.ruleset_version}`"
+            :test-id="`gate-refresh-${release.ruleset_version}`"
             @click="refresh(release)"
           >
-            刷新门禁结果
-          </button>
+            {{ t('gates.refresh') }}
+          </AppButton>
         </footer>
       </section>
+    </div>
 
-      <section v-if="!loading && !gateReleases.length" class="panel">
-        <p class="muted">暂无带门禁记录的发布版本。</p>
+    <EmptyState
+      v-else
+      :title="t('gates.empty')"
+      :description="t('gates.emptyHint')"
+      test-id="gates-empty"
+    />
+
+    <div v-if="submitTarget" class="rp-modal-backdrop" data-test="gate-submit-dialog">
+      <section class="rp-modal" role="dialog" aria-modal="true">
+        <h2 class="rp-modal__title">{{ t('gates.submitTitle') }}</h2>
+        <p class="rp-hint">{{ t('gates.submitBody') }}</p>
+        <p class="rp-text-sm">
+          {{ t('gates.version') }}：{{ submitTarget.ruleset_version }}
+        </p>
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('gates.mode') }}</span>
+          <select v-model="gateMode" class="rp-select" data-test="gate-mode">
+            <option value="fast_llm">{{ t('enums.gateMode.fast_llm') }}</option>
+            <option value="hybrid_async">{{ t('enums.gateMode.hybrid_async') }}</option>
+          </select>
+        </label>
+        <footer class="rp-modal__actions">
+          <AppButton variant="secondary" @click="submitTarget = null">
+            {{ t('common.cancel') }}
+          </AppButton>
+          <AppButton
+            variant="primary"
+            :confirm="false"
+            :loading="submitting"
+            test-id="gate-submit-confirm"
+            @click="submitGate"
+          >
+            {{ t('gates.submitConfirm') }}
+          </AppButton>
+        </footer>
       </section>
     </div>
   </div>

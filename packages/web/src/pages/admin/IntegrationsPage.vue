@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
-import { messageOf, useApi } from '../../api/index.js';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../../api/index.js';
+import { useErrorCopy } from '../../composables/error-copy.js';
+import { formatDateTime } from '../../composables/format.js';
 import type { SisterLink } from '../../api/types.js';
 import { useSessionStore } from '../../stores/session.js';
 import PageHeader from '../../components/PageHeader.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import ErrorNotice from '../../components/ErrorNotice.vue';
+import AppButton from '../../components/AppButton.vue';
+import ErrorState from '../../components/ErrorState.vue';
+import AppSkeleton from '../../components/AppSkeleton.vue';
+import TechnicalDetails from '../../components/TechnicalDetails.vue';
 
 type LinkType = SisterLink['type'];
 
 const api = useApi();
 const session = useSessionStore();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
-const types: Array<{ type: LinkType; label: string; description: string }> = [
-  { type: 'caseloop', label: 'CaseLoop', description: '问题簇导入与发布/回滚回写' },
-  { type: 'queryjudge', label: 'QueryJudge', description: '离线回归门禁与 gate.completed 回调' },
-  { type: 'trafficlab', label: 'TrafficLab', description: '实验发布与 experiment.concluded 结论' },
-  { type: 'searchgateway', label: 'SearchGateway', description: 'Delivery 拉取与黑名单缓存主动失效' },
-];
+const types: LinkType[] = ['caseloop', 'queryjudge', 'trafficlab', 'searchgateway'];
 
 const links = ref<SisterLink[]>([]);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const notice = ref<string | null>(null);
 const healthResults = ref<Record<string, Record<string, unknown>>>({});
 const testing = ref<string | null>(null);
@@ -54,7 +57,7 @@ async function load(): Promise<void> {
     const response = (await api.action('link.list')) as { items?: SisterLink[] };
     links.value = response.items ?? [];
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
   }
@@ -64,7 +67,7 @@ function openForm(type: LinkType): void {
   const existing = linkOf(type);
   editingType.value = type;
   editingId.value = existing?.id ?? null;
-  form.name = existing?.name ?? type;
+  form.name = existing?.name ?? t(`enums.linkType.${type}`);
   form.endpoint = existing?.endpoint ?? '';
   form.token = '';
   form.gate_project_id =
@@ -91,15 +94,15 @@ async function save(): Promise<void> {
     };
     if (editingId.value) {
       await api.action('link.update', { id: editingId.value, ...payload });
-      notice.value = `已更新 ${editingType.value} 集成`;
+      notice.value = `${t('admin.integrations.updated')} · ${t(`enums.linkType.${editingType.value}`)}`;
     } else {
       await api.action('link.create', payload);
-      notice.value = `已创建 ${editingType.value} 集成`;
+      notice.value = `${t('admin.integrations.created')} · ${t(`enums.linkType.${editingType.value}`)}`;
     }
     editingType.value = null;
     await load();
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     saving.value = false;
   }
@@ -113,7 +116,7 @@ async function health(link: SisterLink): Promise<void> {
     healthResults.value = { ...healthResults.value, [link.type]: result };
     await load();
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     testing.value = null;
   }
@@ -125,156 +128,189 @@ async function testCache(): Promise<void> {
   try {
     cacheResult.value = (await api.action('link.testCacheInvalidation', {})) as Record<string, unknown>;
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     cacheTesting.value = false;
   }
+}
+
+function statusLabel(link: SisterLink | undefined): string {
+  if (!link?.enabled) return t('common.notConnected');
+  const key = `enums.linkStatus.${link.status}`;
+  const label = t(key);
+  return label === key ? t('common.unknown') : label;
 }
 
 onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      eyebrow="Integrations"
-      title="姐妹系统集成"
-      subtitle="四类 Link 的端点、加密凭据、健康检查与 SearchGateway 缓存失效测试。"
+      :eyebrow="t('nav.groups.settings')"
+      :title="t('admin.integrations.title')"
+      :subtitle="t('admin.integrations.subtitle')"
     >
-      <StatusBadge tone="info">{{ links.filter((link) => link.enabled).length }} 个启用</StatusBadge>
+      <StatusBadge tone="info">
+        {{ t('common.itemCount', { count: links.filter((link) => link.enabled).length }) }}
+      </StatusBadge>
     </PageHeader>
 
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="notice" class="notice">{{ notice }}</p>
+    <p class="rp-hint">{{ t('admin.integrations.systemHint') }}</p>
+    <ErrorState v-if="error" :message="errorText(error)" :code="errorCode(error)" @retry="load" />
+    <p v-if="notice" class="rp-notice">{{ notice }}</p>
+    <AppSkeleton v-if="loading" />
 
-    <div class="integration-grid">
+    <div v-else class="rp-grid rp-grid--2">
       <article
-        v-for="entry in types"
-        :key="entry.type"
-        class="panel integration-card"
-        :data-test="`link-card-${entry.type}`"
+        v-for="type in types"
+        :key="type"
+        class="rp-panel rp-stack"
+        :data-test="`link-card-${type}`"
       >
-        <header class="panel-head">
+        <header class="rp-panel__head">
           <div>
-            <h2>{{ entry.label }}</h2>
-            <p class="muted">{{ entry.description }}</p>
+            <h2 class="rp-panel__title">{{ t(`enums.linkType.${type}`) }}</h2>
+            <p class="rp-panel__subtitle">{{ t(`admin.integrations.description.${type}`) }}</p>
           </div>
-          <StatusBadge :tone="linkOf(entry.type)?.enabled ? 'success' : 'neutral'">
-            {{ linkOf(entry.type)?.enabled ? '已连接' : '未连接' }}
+          <StatusBadge :tone="linkOf(type)?.enabled ? 'success' : 'neutral'">
+            {{ statusLabel(linkOf(type)) }}
           </StatusBadge>
         </header>
 
-        <template v-if="linkOf(entry.type)">
-          <p class="muted">{{ linkOf(entry.type)?.endpoint }}</p>
-          <p class="credential-line" :data-test="`has-token-${entry.type}`">
-            Token / Secret：
-            {{ linkOf(entry.type)?.has_token ? '已配置（AES-256-GCM 加密）' : '未配置' }}
+        <template v-if="linkOf(type)">
+          <p class="rp-text-sm">{{ linkOf(type)?.endpoint }}</p>
+          <p class="rp-text-sm" :data-test="`has-token-${type}`">
+            {{ linkOf(type)?.has_token ? t('admin.integrations.tokenConfigured') : t('admin.integrations.tokenMissing') }}
           </p>
-          <p class="muted">
-            最近检查：{{ linkOf(entry.type)?.last_checked_at ?? '—' }} · 状态
-            {{ linkOf(entry.type)?.status }}
+          <p class="rp-hint">
+            {{ t('admin.integrations.lastChecked') }}：
+            {{ formatDateTime(linkOf(type)?.last_checked_at) }}
           </p>
-          <p v-if="entry.type === 'queryjudge'" class="muted">
-            gate_project_id：<code>{{ linkOf('queryjudge')?.config?.gate_project_id ?? '—' }}</code>
+          <p v-if="type === 'queryjudge'" class="rp-hint">
+            {{ t('admin.integrations.gateProject') }}：
+            <code>{{ linkOf('queryjudge')?.config?.gate_project_id ?? '—' }}</code>
           </p>
-          <p v-if="entry.type === 'trafficlab'" class="muted">
-            all_decisions：{{ linkOf('trafficlab')?.config?.all_decisions ? 'true' : 'false' }}
-          </p>
-          <div
-            v-if="healthResults[entry.type]"
-            class="notice"
-            :data-test="`link-health-result-${entry.type}`"
-          >
-            健康检查：{{ healthResults[entry.type]?.status }} ·
-            {{ healthResults[entry.type]?.last_checked_at }}
+          <div v-if="healthResults[type]" :data-test="`link-health-result-${type}`">
+            <p class="rp-notice">{{ t('admin.integrations.healthResult') }}</p>
+            <TechnicalDetails
+              :entries="[
+                { label: t('admin.integrations.status'), value: String(healthResults[type]?.status ?? '—') },
+                {
+                  label: t('admin.integrations.lastChecked'),
+                  value: String(healthResults[type]?.last_checked_at ?? '—'),
+                },
+              ]"
+            />
           </div>
-          <button
-            type="button"
-            class="secondary"
-            :disabled="testing === entry.type"
-            :data-test="`link-health-${entry.type}`"
-            @click="health(linkOf(entry.type)!)"
-          >
-            运行健康检查
-          </button>
+          <div class="rp-inline">
+            <AppButton
+              variant="secondary"
+              size="sm"
+              :disabled="testing === type"
+              :test-id="`link-health-${type}`"
+              @click="health(linkOf(type)!)"
+            >
+              {{ testing === type ? t('admin.integrations.healthRunning') : t('admin.integrations.health') }}
+            </AppButton>
+            <AppButton
+              variant="secondary"
+              size="sm"
+              :disabled="!canAdmin"
+              :test-id="`link-configure-${type}`"
+              @click="openForm(type)"
+            >
+              {{ t('admin.integrations.edit') }}
+            </AppButton>
+          </div>
         </template>
-        <p v-else class="not-connected" :data-test="`link-disabled-${entry.type}`">未连接</p>
-
-        <footer class="card-footer">
-          <button
-            type="button"
-            class="secondary"
+        <div v-else class="rp-stack">
+          <p class="rp-text-sm" :data-test="`link-disabled-${type}`">
+            {{ t('common.notConnected') }}
+          </p>
+          <AppButton
+            variant="secondary"
+            size="sm"
             :disabled="!canAdmin"
-            :data-test="`link-configure-${entry.type}`"
-            @click="openForm(entry.type)"
+            :test-id="`link-configure-${type}`"
+            @click="openForm(type)"
           >
-            {{ linkOf(entry.type) ? '编辑集成' : '配置集成' }}
-          </button>
-        </footer>
+            {{ t('admin.integrations.configure') }}
+          </AppButton>
+        </div>
       </article>
     </div>
 
-    <section class="panel">
-      <header class="panel-head">
+    <section class="rp-panel rp-stack">
+      <header class="rp-panel__head">
         <div>
-          <h2>SearchGateway 缓存失效测试</h2>
-          <p class="muted">发送签名请求到 /internal/cache/invalidate，并展示投递版本、HTTP 状态与延迟。</p>
+          <h2 class="rp-panel__title">{{ t('admin.integrations.cacheInvalidation') }}</h2>
+          <p class="rp-panel__subtitle">{{ t('admin.integrations.cacheInvalidationHint') }}</p>
         </div>
         <StatusBadge :tone="gateway ? 'success' : 'warning'">
-          {{ gateway ? 'Gateway 已配置' : 'Gateway 未配置' }}
+          {{ gateway ? t('admin.integrations.gatewayConfigured') : t('admin.integrations.gatewayMissing') }}
         </StatusBadge>
       </header>
-      <button
-        type="button"
-        class="secondary"
-        :disabled="!canAdmin || !gateway || cacheTesting"
-        data-test="cache-test"
-        @click="testCache"
-      >
-        {{ cacheTesting ? '测试中…' : '测试缓存失效' }}
-      </button>
-      <p v-if="!gateway" class="hint">未配置 SearchGateway 时依赖其 5 秒 TTL 自动刷新。</p>
-      <div v-if="cacheResult" class="notice" data-test="cache-test-result">
-        投递版本 {{ cacheResult.blocklist_version }} · HTTP {{ cacheResult.http_status }} ·
-        {{ cacheResult.latency_ms }}ms · delivery {{ cacheResult.delivery_id }} ·
-        {{ cacheResult.ok ? '成功' : cacheResult.error ?? '失败' }}
+      <div class="rp-inline">
+        <AppButton
+          variant="secondary"
+          :disabled="!canAdmin || !gateway || cacheTesting"
+          test-id="cache-test"
+          @click="testCache"
+        >
+          {{ t('actions.testCacheInvalidation') }}
+        </AppButton>
+        <span v-if="!gateway" class="rp-hint">{{ t('admin.integrations.cacheNotConfigured') }}</span>
+      </div>
+      <div v-if="cacheResult" class="rp-notice" data-test="cache-test-result">
+        {{ t('admin.integrations.cacheVersion') }} {{ cacheResult.blocklist_version }} ·
+        {{ t('admin.integrations.cacheHttp') }} {{ cacheResult.http_status }} ·
+        {{ t('admin.integrations.cacheLatency') }} {{ cacheResult.latency_ms }}ms ·
+        {{ t('admin.integrations.cacheDelivery') }} {{ cacheResult.delivery_id }} ·
+        {{ cacheResult.ok ? t('common.confirm') : cacheResult.error ?? t('common.unknown') }}
       </div>
     </section>
 
-    <form v-if="editingType" class="panel connector-form" @submit.prevent="save">
-      <header class="panel-head">
-        <h2>{{ editingId ? '编辑' : '新建' }} {{ editingType }} 集成</h2>
-        <button type="button" class="secondary" @click="editingType = null">关闭</button>
+    <form v-if="editingType" class="rp-panel rp-stack" @submit.prevent="save">
+      <header class="rp-panel__head">
+        <h2 class="rp-panel__title">
+          {{ t('admin.integrations.formTitle', { type: t(`enums.linkType.${editingType}`) }) }}
+        </h2>
+        <AppButton variant="ghost" @click="editingType = null">{{ t('common.close') }}</AppButton>
       </header>
-      <div class="grid-2">
-        <label class="field">
-          <span>名称</span>
-          <input v-model="form.name" data-test="integration-name" required />
+      <div class="rp-grid rp-grid--2">
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('admin.integrations.name') }}</span>
+          <input v-model="form.name" class="rp-input" data-test="integration-name" required />
         </label>
-        <label class="field">
-          <span>Endpoint</span>
-          <input v-model="form.endpoint" data-test="integration-endpoint" required />
+        <label class="rp-field">
+          <span class="rp-field__label">{{ t('admin.integrations.endpoint') }}</span>
+          <input v-model="form.endpoint" class="rp-input" data-test="integration-endpoint" required />
         </label>
       </div>
-      <label class="field">
-        <span>Token / Webhook Secret（留空保持原值）</span>
-        <input v-model="form.token" type="password" data-test="integration-token" autocomplete="off" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.integrations.token') }}</span>
+        <input v-model="form.token" class="rp-input" type="password" data-test="integration-token" autocomplete="off" />
+        <span class="rp-field__hint">{{ t('admin.integrations.tokenHint') }}</span>
       </label>
-      <label v-if="editingType === 'queryjudge'" class="field">
-        <span>gate_project_id（必填）</span>
-        <input v-model="form.gate_project_id" data-test="integration-gate-project" />
+      <label v-if="editingType === 'queryjudge'" class="rp-field">
+        <span class="rp-field__label">{{ t('admin.integrations.gateProject') }}</span>
+        <input v-model="form.gate_project_id" class="rp-input" data-test="integration-gate-project" />
+        <span class="rp-field__hint">{{ t('admin.integrations.gateProjectHint') }}</span>
       </label>
-      <label v-if="editingType === 'trafficlab'" class="switch">
-        <input v-model="form.all_decisions" type="checkbox" /> all_decisions（订阅全部决策）
+      <label v-if="editingType === 'trafficlab'" class="rp-checkbox">
+        <input v-model="form.all_decisions" type="checkbox" />
+        {{ t('admin.integrations.allDecisions') }}
       </label>
-      <label class="switch">
-        <input v-model="form.enabled" type="checkbox" /> 启用该集成
+      <label class="rp-checkbox">
+        <input v-model="form.enabled" type="checkbox" />
+        {{ t('admin.integrations.enabled') }}
       </label>
-      <footer class="card-footer">
-        <button type="submit" class="primary" :disabled="saving" data-test="integration-save">
-          {{ saving ? '保存中…' : '保存集成' }}
-        </button>
-      </footer>
+      <div class="rp-inline">
+        <AppButton type="submit" variant="primary" :loading="saving" test-id="integration-save">
+          {{ saving ? t('admin.integrations.saving') : t('admin.integrations.save') }}
+        </AppButton>
+      </div>
     </form>
   </div>
 </template>

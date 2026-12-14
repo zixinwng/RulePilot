@@ -3,7 +3,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
 import { serve } from '@hono/node-server';
-import { createApp, createSqliteDatabase, runMigrations } from '@rulepilot/core';
+import {
+  createApp,
+  createSqliteDatabase,
+  runMigrations,
+  type AiProviderName,
+  type AiRuntimeConfig,
+} from '@rulepilot/core';
 import type { Hono } from 'hono';
 
 export interface ServerOptions {
@@ -12,6 +18,25 @@ export interface ServerOptions {
   fetchImpl?: typeof fetch;
   port?: number;
   publicBaseUrl?: string;
+  ai?: AiRuntimeConfig;
+}
+
+function envAiConfig(fetchImpl?: typeof fetch): AiRuntimeConfig | undefined {
+  const baseUrl = process.env.RULEPILOT_AI_BASE_URL;
+  const apiKey = process.env.RULEPILOT_AI_API_KEY;
+  const rawProvider = process.env.RULEPILOT_AI_PROVIDER;
+  const provider =
+    rawProvider === 'workers_ai' || rawProvider === 'openai_compatible'
+      ? (rawProvider as AiProviderName)
+      : undefined;
+  if (!baseUrl && !apiKey) return undefined;
+  return {
+    provider,
+    baseUrl,
+    apiKey,
+    model: process.env.RULEPILOT_AI_MODEL,
+    fetchImpl,
+  };
 }
 
 export interface ServerHandle {
@@ -32,6 +57,7 @@ export async function createServerApp(options: ServerOptions = {}): Promise<Serv
     encryptionKey: options.encryptionKey ?? process.env.RULEPILOT_ENCRYPTION_KEY ?? '',
     fetchImpl: options.fetchImpl,
     publicBaseUrl: options.publicBaseUrl ?? process.env.RULEPILOT_PUBLIC_BASE_URL,
+    ai: options.ai ?? envAiConfig(options.fetchImpl),
   });
   return { app, close: () => handle.close() };
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { SearchItem } from '../api/types.js';
+import AppButton from './AppButton.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -21,84 +23,62 @@ const emit = defineEmits<{
   globalBlock: [item: SearchItem];
 }>();
 
+const { t } = useI18n();
 const hovered = ref(false);
 </script>
 
 <template>
   <article
-    class="item-card"
+    class="rp-item-card"
     :data-test="`item-card-${props.item.item_id}`"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
   >
-    <div class="thumb" aria-hidden="true">
+    <div class="rp-item-card__thumb" aria-hidden="true">
       <img v-if="props.item.image_url" :src="props.item.image_url" :alt="props.item.title" />
       <span v-else>{{ (props.item.title || '?').slice(0, 1) }}</span>
     </div>
-    <div class="item-main">
-      <h3>{{ props.item.title }}</h3>
-      <p class="item-meta">
-        <span>{{ props.item.category || '未分类' }}</span>
-        <span>{{ props.item.brand || '无品牌' }}</span>
+    <div class="rp-item-card__main">
+      <h3 class="rp-item-card__title">{{ props.item.title }}</h3>
+      <p class="rp-item-card__meta">
+        <span>{{ props.item.category || t('workbench.cards.uncategorized') }}</span>
+        <span>{{ props.item.brand || t('workbench.cards.noBrand') }}</span>
         <span v-if="props.item.shop_id">{{ props.item.shop_id }}</span>
       </p>
-      <p class="item-id">
+      <p class="rp-item-card__meta">
         <code>{{ props.item.item_id }}</code>
-        <span v-if="props.item.score !== undefined">score {{ props.item.score }}</span>
+        <span v-if="props.item.score !== undefined">
+          {{ t('workbench.cards.score') }} {{ props.item.score }}
+        </span>
         <span v-if="props.item.price !== undefined">¥{{ props.item.price }}</span>
       </p>
-    </div>
-    <div v-show="hovered && (props.canIntervene || props.canGlobal)" class="card-actions">
-      <button
-        v-if="props.canIntervene"
-        type="button"
-        class="mini"
-        :data-test="`card-pin-${props.item.item_id}`"
-        :disabled="props.busy"
-        @click="emit('pin', props.item)"
-      >
-        置顶
-      </button>
-      <button
-        v-if="props.canIntervene"
-        type="button"
-        class="mini"
-        :data-test="`card-boost-${props.item.item_id}`"
-        :disabled="props.busy"
-        @click="emit('boost', props.item)"
-      >
-        加权
-      </button>
-      <button
-        v-if="props.canIntervene"
-        type="button"
-        class="mini"
-        :data-test="`card-bury-${props.item.item_id}`"
-        :disabled="props.busy"
-        @click="emit('bury', props.item)"
-      >
-        降权
-      </button>
-      <button
-        v-if="props.canIntervene"
-        type="button"
-        class="mini"
-        :data-test="`card-block-${props.item.item_id}`"
-        :disabled="props.busy"
-        @click="emit('block', props.item)"
-      >
-        本词屏蔽
-      </button>
-      <button
-        type="button"
-        class="mini danger"
-        :data-test="`card-global-block-${props.item.item_id}`"
-        :disabled="props.busy || !props.canGlobal"
-        :title="props.canGlobal ? '加入全局黑名单' : props.disabledReason"
-        @click="emit('globalBlock', props.item)"
-      >
-        全局黑名单
-      </button>
+      <div v-show="hovered && (props.canIntervene || props.canGlobal)" class="rp-item-card__actions">
+        <template v-if="props.canIntervene">
+          <AppButton size="sm" :disabled="props.busy" :test-id="`card-pin-${props.item.item_id}`" @click="emit('pin', props.item)">
+            {{ t('actions.pin') }}
+          </AppButton>
+          <AppButton size="sm" :disabled="props.busy" :test-id="`card-boost-${props.item.item_id}`" @click="emit('boost', props.item)">
+            {{ t('actions.boost') }}
+          </AppButton>
+          <AppButton size="sm" :disabled="props.busy" :test-id="`card-bury-${props.item.item_id}`" @click="emit('bury', props.item)">
+            {{ t('actions.bury') }}
+          </AppButton>
+          <AppButton size="sm" :disabled="props.busy" :test-id="`card-block-${props.item.item_id}`" @click="emit('block', props.item)">
+            {{ t('workbench.cards.blockThisQuery') }}
+          </AppButton>
+        </template>
+        <AppButton
+          variant="danger-ghost"
+          size="sm"
+          :confirm="false"
+          :disabled="props.busy || !props.canGlobal"
+          :title="props.canGlobal ? t('actions.globalBlock') : props.disabledReason || t('workbench.cards.globalDisabled')"
+          :test-id="`card-global-block-${props.item.item_id}`"
+          @click="emit('globalBlock', props.item)"
+        >
+          {{ t('actions.globalBlock') }}
+        </AppButton>
+      </div>
     </div>
   </article>
 </template>

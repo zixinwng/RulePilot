@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import AppButton from './AppButton.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -15,10 +17,10 @@ const props = withDefaults(
     tone?: 'primary' | 'danger';
   }>(),
   {
-    confirmText: '确认',
+    confirmText: '',
     withReason: true,
     minReason: 1,
-    reasonLabel: '原因（必填）',
+    reasonLabel: '',
     reasonTest: 'dialog-reason',
     confirmTest: 'dialog-confirm',
     testId: 'confirm-dialog',
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   confirm: [reason: string];
 }>();
 
+const { t } = useI18n();
 const reason = ref('');
 
 watch(
@@ -40,37 +43,37 @@ watch(
   },
 );
 
-function submit() {
+function submit(): void {
   if (props.withReason && reason.value.trim().length < props.minReason) return;
   emit('confirm', reason.value.trim());
 }
 </script>
 
 <template>
-  <div v-if="open" class="modal-backdrop" :data-test="testId">
-    <section class="modal" role="dialog" :aria-label="title">
-      <h2>{{ title }}</h2>
-      <p v-if="$slots.default" class="modal-body"><slot /></p>
-      <label v-if="withReason" class="field">
-        <span>{{ reasonLabel }}</span>
-        <textarea v-model="reason" :data-test="reasonTest" rows="3" />
+  <div v-if="open" class="rp-modal-backdrop" :data-test="testId">
+    <section class="rp-modal" role="dialog" aria-modal="true" :aria-label="title">
+      <h2 class="rp-modal__title">{{ title }}</h2>
+      <p v-if="$slots.default" class="rp-hint"><slot /></p>
+      <label v-if="withReason" class="rp-field">
+        <span class="rp-field__label">{{ reasonLabel || t('common.reason') }}</span>
+        <textarea v-model="reason" class="rp-textarea" :data-test="reasonTest" rows="3" />
       </label>
-      <p v-if="withReason && reason.trim().length < minReason" class="hint">
-        请至少填写 {{ minReason }} 个字符
+      <p v-if="withReason && reason.trim().length < minReason" class="rp-field__hint">
+        {{ t('common.required') }} · {{ minReason }}
       </p>
-      <footer class="modal-actions">
-        <button type="button" class="secondary" data-test="dialog-cancel" @click="emit('cancel')">
-          取消
-        </button>
-        <button
-          type="button"
-          :class="tone"
-          :data-test="confirmTest"
+      <footer class="rp-modal__actions">
+        <AppButton variant="secondary" test-id="dialog-cancel" @click="emit('cancel')">
+          {{ t('common.cancel') }}
+        </AppButton>
+        <AppButton
+          :variant="tone === 'danger' ? 'danger-ghost' : 'primary'"
+          :confirm="false"
+          :test-id="confirmTest"
           :disabled="withReason && reason.trim().length < minReason"
           @click="submit"
         >
-          {{ confirmText }}
-        </button>
+          {{ confirmText || t('common.confirm') }}
+        </AppButton>
       </footer>
     </section>
   </div>

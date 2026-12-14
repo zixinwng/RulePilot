@@ -1,0 +1,71 @@
+/**
+ * Design tokens shared with QueryJudge.
+ * Every color, spacing, radius, shadow, typography and layering value lives here.
+ * Component styles must reference these variables instead of literal values.
+ */
+:root {
+  /* Typography */
+  --rp-font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
+    -apple-system, 'Segoe UI', sans-serif;
+  --rp-font-mono: 'JetBrains Mono', 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+  --rp-font-size-xs: 12px;
+  --rp-font-size-sm: 13px;
+  --rp-font-size-base: 14px;
+  --rp-font-size-md: 16px;
+  --rp-font-size-lg: 18px;
+  --rp-font-size-xl: 20px;
+  --rp-font-size-2xl: 24px;
+  --rp-font-size-3xl: 32px;
+  --rp-font-size-4xl: 44px;
+  --rp-line-height-tight: 1.25;
+  --rp-line-height-base: 1.55;
+  --rp-font-weight-regular: 400;
+  --rp-font-weight-medium: 500;
+  --rp-font-weight-semibold: 600;
+
+  /* Spacing */
+  --rp-space-0: 0;
+  --rp-space-1: 4px;
+  --rp-space-2: 8px;
+  --rp-space-3: 12px;
+  --rp-space-4: 16px;
+  --rp-space-5: 20px;
+  --rp-space-6: 24px;
+  --rp-space-7: 32px;
+  --rp-space-8: 40px;
+  --rp-space-9: 48px;
+  --rp-space-10: 64px;
+
+  /* Radius */
+  --rp-radius-xs: 4px;
+  --rp-radius-sm: 6px;
+  --rp-radius-md: 8px;
+  --rp-radius-lg: 10px;
+  --rp-radius-pill: 999px;
+
+  /* Elevation */
+  --rp-shadow-none: none;
+  --rp-shadow-raised: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --rp-shadow-overlay: 0 6px 16px rgba(15, 23, 42, 0.12);
+
+  /* Layout */
+  --rp-topbar-height: 56px;
+  --rp-sidebar-width: 220px;
+  --rp-sidebar-rail-width: 72px;
+  --rp-content-max-width: 1440px;
+  --rp-border-width: 1px;
+  --rp-focus-width: 2px;
+
+  /* Motion */
+  --rp-transition-fast: 120ms ease;
+  --rp-transition-base: 180ms ease;
+
+  /* Layering */
+  --rp-z-base: 0;
+  --rp-z-sticky: 10;
+  --rp-z-topbar: 20;
+  --rp-z-sidebar: 30;
+  --rp-z-drawer: 40;
+  --rp-z-modal: 50;
+  --rp-z-toast: 60;
+}

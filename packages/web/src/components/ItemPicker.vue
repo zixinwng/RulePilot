@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { messageOf, useApi } from '../api/index.js';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../api/index.js';
+import { useErrorCopy } from '../composables/error-copy.js';
 import type { SearchItem } from '../api/types.js';
+import AppButton from './AppButton.vue';
+import ErrorNotice from './ErrorNotice.vue';
+import EmptyState from './EmptyState.vue';
+import StatusBadge from './StatusBadge.vue';
 
 const props = withDefaults(
   defineProps<{ connectorId: string; multiple?: boolean; limit?: number }>(),
@@ -10,10 +16,12 @@ const props = withDefaults(
 
 const emit = defineEmits<{ select: [item: SearchItem] }>();
 const api = useApi();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
 const term = ref('');
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const results = ref<SearchItem[]>([]);
 const selected = ref<string[]>([]);
 
@@ -32,7 +40,7 @@ async function search(): Promise<void> {
     results.value = response.items ?? [];
   } catch (caught) {
     results.value = [];
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
   }
@@ -49,38 +57,58 @@ function pick(item: SearchItem): void {
 </script>
 
 <template>
-  <div class="item-picker" data-test="item-picker">
-    <div class="picker-search">
+  <div class="rp-stack" data-test="item-picker">
+    <div class="rp-inline">
       <input
         v-model="term"
+        class="rp-input"
         data-test="item-picker-search"
-        placeholder="输入关键字或精确 item_id"
+        :placeholder="t('picker.placeholder')"
         @keyup.enter="search"
       />
-      <button type="button" class="secondary" data-test="item-picker-submit" :disabled="loading" @click="search">
-        {{ loading ? '搜索中…' : '搜索商品' }}
-      </button>
+      <AppButton
+        variant="secondary"
+        data-test="item-picker-submit"
+        :disabled="loading"
+        @click="search"
+      >
+        {{ loading ? t('picker.searching') : t('picker.search') }}
+      </AppButton>
     </div>
-    <p v-if="!props.connectorId" class="hint">请先在顶部选择一个连接器</p>
-    <div v-if="error" class="error-notice" data-test="item-picker-error">
-      <span>商品检索失败：{{ error }}</span>
-      <button type="button" class="secondary" data-test="item-picker-retry" @click="search">重试</button>
-    </div>
-    <ul v-if="results.length" class="picker-results">
+    <p v-if="!props.connectorId" class="rp-hint">{{ t('picker.noConnector') }}</p>
+    <ErrorNotice
+      v-if="error"
+      :message="`${t('picker.failed')} · ${errorText(error)}`"
+      :code="errorCode(error)"
+      test-id="item-picker-error"
+      retry-test="item-picker-retry"
+      @retry="search"
+    />
+    <ul v-if="results.length" class="rp-stack" style="list-style: none; padding: 0; margin: 0">
       <li v-for="item in results" :key="item.item_id">
         <button
           type="button"
-          class="picker-result"
+          class="rp-button rp-button--ghost rp-button--block"
+          style="justify-content: flex-start"
           :data-test="`item-picker-result-${item.item_id}`"
           @click="pick(item)"
         >
-          <span class="picker-title">{{ item.title }}</span>
+          <span>{{ item.title }}</span>
           <code>{{ item.item_id }}</code>
-          <span>{{ item.category }} · {{ item.brand }} · ¥{{ item.price }}</span>
-          <span v-if="selected.includes(item.item_id)" class="badge badge-success">已选</span>
+          <span class="rp-subtle">
+            {{ item.category || t('workbench.cards.uncategorized') }} ·
+            {{ item.brand || t('workbench.cards.noBrand') }} · ¥{{ item.price }}
+          </span>
+          <StatusBadge v-if="selected.includes(item.item_id)" tone="success">
+            {{ t('picker.selected') }}
+          </StatusBadge>
         </button>
       </li>
     </ul>
-    <p v-else-if="!loading && !error" class="hint">暂未搜索到商品，商品卡片将直接展示以避免手抄 ID。</p>
+    <EmptyState
+      v-else-if="!loading && !error"
+      :title="t('picker.empty')"
+      test-id="item-picker-empty"
+    />
   </div>
 </template>

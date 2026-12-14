@@ -37,15 +37,43 @@ export function readCookie(response: Response): string {
 }
 
 export async function createTestContext(
-  options: { slug?: string; email?: string; fetchImpl?: typeof fetch; key?: string } = {},
+  options: {
+    slug?: string;
+    email?: string;
+    fetchImpl?: typeof fetch;
+    key?: string;
+    /** Set to null to exercise the real TrafficLab request path. */
+    trafficLabExperimentResponse?: unknown | null;
+    ai?: import('../src/ai/provider.js').AiRuntimeConfig;
+    demo?: import('../src/demo/config.js').DemoConfig;
+  } = {},
 ): Promise<TestContext> {
   const handle = createSqliteDatabase(new Database(':memory:'));
   await runMigrations(handle.db);
+  const innerFetch = options.fetchImpl ?? fetch;
+  const trafficLabResponse =
+    options.trafficLabExperimentResponse === undefined
+      ? { experiment_id: 'exp_101' }
+      : options.trafficLabExperimentResponse;
+  const fetchImpl: typeof fetch =
+    trafficLabResponse === null
+      ? innerFetch
+      : async (input, init) => {
+          if (String(input).includes('/v1/experiments')) {
+            return new Response(JSON.stringify(trafficLabResponse), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          return innerFetch(input, init);
+        };
   const app = createApp({
     db: handle.db,
     encryptionKey: options.key ?? TEST_KEY,
-    fetchImpl: options.fetchImpl,
+    fetchImpl,
     now: () => new Date('2026-12-13T00:00:00.000Z'),
+    ai: options.ai,
+    demo: options.demo,
   });
 
   const slug = options.slug ?? 'acme';

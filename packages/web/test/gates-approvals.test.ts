@@ -46,10 +46,10 @@ describe('/gates', () => {
     const wrapper = mountPage(GatesPage, { pinia });
     await flushPromises();
 
-    expect(wrapper.find('[data-test="gate-card-rp-main-v2"]').text()).toContain('Pass');
+    expect(wrapper.find('[data-test="gate-card-rp-main-v2"]').text()).toContain('通过');
     expect(wrapper.find('[data-test="gate-metrics-rp-main-v2"]').text()).toContain('0.712');
     expect(wrapper.find('[data-test="gate-metrics-rp-main-v2"]').text()).toContain('0.758');
-    expect(wrapper.find('[data-test="gate-card-rp-main-v3"]').text()).toContain('Fail');
+    expect(wrapper.find('[data-test="gate-card-rp-main-v3"]').text()).toContain('未通过');
     expect(wrapper.find('[data-test="gate-regressions-rp-main-v3"]').text()).toContain('iphone16pro');
     expect(wrapper.find('[data-test="gate-regressions-rp-main-v3"]').text()).toContain(
       'max_ndcg_drop',
@@ -96,7 +96,7 @@ describe('/approvals', () => {
 
     expect(wrapper.text()).toContain('clu_01');
     expect(wrapper.text()).toContain('gate_01');
-    expect(wrapper.text()).toContain('Fail');
+    expect(wrapper.text()).toContain('未通过');
     const approve = wrapper.find('[data-test="approve-rp-main-v2"]');
     expect(approve.attributes('disabled')).toBeDefined();
     expect(wrapper.find('[data-test="approval-disabled-reason-rp-main-v2"]').text()).toContain(

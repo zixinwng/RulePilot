@@ -1,27 +1,37 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { messageOf, useApi } from '../api/index.js';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../api/index.js';
+import { useErrorCopy } from '../composables/error-copy.js';
+import { formatDateTime } from '../composables/format.js';
 import type { Release, SisterLink } from '../api/types.js';
 import { useSessionStore } from '../stores/session.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatusBadge from '../components/StatusBadge.vue';
-import ErrorNotice from '../components/ErrorNotice.vue';
+import AppButton from '../components/AppButton.vue';
+import ErrorState from '../components/ErrorState.vue';
+import EmptyState from '../components/EmptyState.vue';
+import AppSkeleton from '../components/AppSkeleton.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import TechnicalDetails from '../components/TechnicalDetails.vue';
 
 const api = useApi();
 const session = useSessionStore();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
 
 const releases = ref<Release[]>([]);
 const links = ref<SisterLink[]>([]);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const notice = ref<string | null>(null);
 const acting = ref<string | null>(null);
 const rollbackTarget = ref<Release | null>(null);
-const rollbackError = ref<string | null>(null);
+const rollbackError = ref<unknown>(null);
 const rollbackReason = ref('');
 
 const canApprove = computed(() => session.can('approve'));
+const canEdit = computed(() => session.can('editRules'));
 const trafficlabConnected = computed(() =>
   links.value.some((link) => link.type === 'trafficlab' && link.enabled),
 );
@@ -48,9 +58,60 @@ async function load(): Promise<void> {
     releases.value = releaseResponse.items ?? [];
     links.value = linkResponse.items ?? [];
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
+  }
+}
+
+async function submitGate(release: Release): Promise<void> {
+  acting.value = release.ruleset_version;
+  error.value = null;
+  try {
+    await api.action('release.submitGate', {
+      ruleset_version: release.ruleset_version,
+      mode: 'fast_llm',
+    });
+    notice.value = `${t('gates.submitted')} · ${release.ruleset_version}`;
+    await load();
+  } catch (caught) {
+    error.value = caught;
+  } finally {
+    acting.value = null;
+  }
+}
+
+async function requestApproval(release: Release): Promise<void> {
+  acting.value = release.ruleset_version;
+  error.value = null;
+  try {
+    await api.action('release.requestApproval', {
+      ruleset_version: release.ruleset_version,
+      reason: t('actions.requestApproval'),
+    });
+    notice.value = `${t('releases.approvalRequested')} · ${release.ruleset_version}`;
+    await load();
+  } catch (caught) {
+    error.value = caught;
+  } finally {
+    acting.value = null;
+  }
+}
+
+async function publish(release: Release, target: 'trafficlab' | 'production'): Promise<void> {
+  acting.value = release.ruleset_version;
+  error.value = null;
+  try {
+    await api.action('release.publish', {
+      ruleset_version: release.ruleset_version,
+      target,
+    });
+    notice.value = `${t('releases.publishSuccess')} · ${release.ruleset_version}`;
+    await load();
+  } catch (caught) {
+    error.value = caught;
+  } finally {
+    acting.value = null;
   }
 }
 
@@ -71,11 +132,11 @@ async function submitRollback(): Promise<void> {
       target_version: target.ruleset_version,
       reason: rollbackReason.value.trim(),
     });
-    notice.value = `已回滚到 ${target.ruleset_version}。`;
+    notice.value = `${t('releases.rolledBack')} · ${target.ruleset_version}`;
     rollbackTarget.value = null;
     await load();
   } catch (caught) {
-    rollbackError.value = messageOf(caught);
+    rollbackError.value = caught;
   } finally {
     acting.value = null;
   }
@@ -85,90 +146,165 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      eyebrow="Releases"
-      title="发布历史与回滚"
-      subtitle="不可变 ruleset_version 时间线、关联 experiment_id 与稳定版本一键回滚。"
+      :eyebrow="t('nav.groups.run')"
+      :title="t('releases.title')"
+      :subtitle="t('releases.subtitle')"
     >
       <StatusBadge :tone="trafficlabConnected ? 'success' : 'warning'">
-        TrafficLab {{ trafficlabConnected ? '已连接' : '未连接' }}
+        {{ trafficlabConnected ? t('common.connected') : t('releases.notConnectedShort') }}
       </StatusBadge>
     </PageHeader>
 
-    <p v-if="!trafficlabConnected" class="hint" data-test="trafficlab-not-connected">
-      TrafficLab 未连接：灰度实验入口与实验状态列不可用，生产审批与人工回滚仍可使用。
+    <p v-if="!trafficlabConnected" class="rp-hint" data-test="trafficlab-not-connected">
+      {{ t('releases.notConnected') }}
     </p>
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="notice" class="notice" data-test="release-notice">{{ notice }}</p>
-    <p v-if="rollbackError" class="error-text">{{ rollbackError }}</p>
-    <p v-if="loading" class="muted">加载发布历史…</p>
+    <ErrorState v-if="error" :message="errorText(error)" :code="errorCode(error)" @retry="load" />
+    <p v-if="notice" class="rp-notice" role="status" data-test="release-notice">{{ notice }}</p>
+    <p v-if="rollbackError" class="rp-error-text">{{ errorText(rollbackError) }}</p>
+    <AppSkeleton v-if="loading" />
 
-    <ol class="timeline">
+    <ol v-else-if="timeline.length" class="rp-stack" style="list-style: none; margin: 0; padding: 0">
       <li
         v-for="release in timeline"
         :key="release.ruleset_version"
-        class="panel timeline-item"
+        class="rp-panel rp-stack"
         :data-test="`release-row-${release.ruleset_version}`"
       >
-        <div class="timeline-marker" :class="`tone-${statusTone(release.status)}`" />
-        <div class="timeline-body">
-          <header>
-            <div>
-              <h2>{{ release.ruleset_version }}</h2>
-              <p class="muted">
-                target {{ release.target }} · actor {{ release.published_by ?? '—' }} ·
-                {{ release.published_at ?? release.created_at }}
-              </p>
-            </div>
-            <div class="badge-stack">
-              <StatusBadge :tone="statusTone(release.status)">{{ release.status }}</StatusBadge>
-              <StatusBadge :tone="release.gate_verdict === 'pass' ? 'success' : 'neutral'">
-                Gate {{ release.gate_verdict ?? '—' }}
-              </StatusBadge>
-            </div>
-          </header>
-          <dl class="inline-metrics">
-            <div><dt>seq</dt><dd>{{ release.seq }}</dd></div>
-            <div>
-              <dt>experiment_id</dt>
-              <dd>{{ release.linked_experiment_id ?? '—' }}</dd>
-            </div>
-            <div><dt>approval</dt><dd>{{ release.approval_status }}</dd></div>
-            <div><dt>rules</dt><dd>{{ release.compiled_payload?.rules?.length ?? 0 }}</dd></div>
-          </dl>
-          <footer class="card-footer">
-            <button
-              v-if="canApprove && release.status !== 'active'"
-              type="button"
-              class="secondary"
-              :disabled="acting === release.ruleset_version"
-              :data-test="`rollback-${release.ruleset_version}`"
-              @click="openRollback(release)"
-            >
-              一键回滚到此版本
-            </button>
-          </footer>
-        </div>
+        <header class="rp-panel__head">
+          <div>
+            <h2 class="rp-panel__title">{{ release.ruleset_version }}</h2>
+            <p class="rp-panel__subtitle">
+              {{ t(`enums.releaseTarget.${release.target}`) }} ·
+              {{ formatDateTime(release.published_at ?? release.created_at) }}
+            </p>
+          </div>
+          <div class="rp-inline">
+            <StatusBadge :tone="statusTone(release.status)">
+              {{ t(`enums.releaseStatus.${release.status}`) }}
+            </StatusBadge>
+            <StatusBadge :tone="release.gate_verdict === 'pass' ? 'success' : 'neutral'">
+              {{ t('gates.columns.verdict') }} ·
+              {{ t(`enums.gateVerdict.${release.gate_verdict ?? 'none'}`) }}
+            </StatusBadge>
+            <StatusBadge tone="neutral">
+              {{ t(`enums.approvalStatus.${release.approval_status}`) }}
+            </StatusBadge>
+          </div>
+        </header>
+
+        <dl class="rp-metric-grid">
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('releases.columns.rules') }}</dt>
+            <dd class="rp-metric__value">{{ release.compiled_payload?.rules?.length ?? 0 }}</dd>
+          </div>
+          <div class="rp-metric">
+            <dt class="rp-metric__label">{{ t('releases.columns.approval') }}</dt>
+            <dd class="rp-metric__value">
+              {{ t(`enums.approvalStatus.${release.approval_status}`) }}
+            </dd>
+          </div>
+        </dl>
+
+        <TechnicalDetails
+          :entries="[
+            { label: t('technical.releaseVersion'), value: release.ruleset_version },
+            { label: t('technical.gateRun'), value: release.gate_run_id ?? '—' },
+            { label: t('technical.experiment'), value: release.linked_experiment_id ?? '—' },
+          ]"
+        />
+
+        <footer class="rp-inline">
+          <AppButton
+            v-if="canEdit && release.status === 'draft' && release.approval_status === 'none'"
+            variant="secondary"
+            size="sm"
+            :loading="acting === release.ruleset_version"
+            :test-id="`submit-gate-${release.ruleset_version}`"
+            @click="submitGate(release)"
+          >
+            {{ t('actions.submitGate') }}
+          </AppButton>
+          <AppButton
+            v-if="canEdit && release.status === 'draft' && release.approval_status === 'none'"
+            variant="secondary"
+            size="sm"
+            :loading="acting === release.ruleset_version"
+            :test-id="`request-approval-${release.ruleset_version}`"
+            @click="requestApproval(release)"
+          >
+            {{ t('actions.requestApproval') }}
+          </AppButton>
+          <AppButton
+            v-if="
+              canEdit &&
+              trafficlabConnected &&
+              release.target !== 'trafficlab' &&
+              ['draft', 'pending_approval'].includes(release.status)
+            "
+            variant="secondary"
+            size="sm"
+            :disabled="release.gate_verdict !== 'pass'"
+            :title="release.gate_verdict !== 'pass' ? t('errors.gate_not_passed') : ''"
+            :loading="acting === release.ruleset_version"
+            :test-id="`publish-experiment-${release.ruleset_version}`"
+            @click="publish(release, 'trafficlab')"
+          >
+            {{ t('actions.publishExperiment') }}
+          </AppButton>
+          <AppButton
+            v-if="canApprove && release.status !== 'active'"
+            variant="secondary"
+            size="sm"
+            :disabled="release.approval_status !== 'approved'"
+            :title="
+              release.approval_status !== 'approved'
+                ? t('errors.approval_required')
+                : t('actions.publishProduction')
+            "
+            :loading="acting === release.ruleset_version"
+            :test-id="`publish-production-${release.ruleset_version}`"
+            @click="publish(release, 'production')"
+          >
+            {{ t('actions.publishProduction') }}
+          </AppButton>
+          <AppButton
+            v-if="canApprove && release.status !== 'active'"
+            variant="danger-ghost"
+            size="sm"
+            :confirm="false"
+            :test-id="`rollback-${release.ruleset_version}`"
+            @click="openRollback(release)"
+          >
+            {{ t('releases.rollback') }}
+          </AppButton>
+        </footer>
       </li>
-      <li v-if="!loading && !timeline.length" class="panel muted">暂无发布历史。</li>
     </ol>
+
+    <EmptyState
+      v-else
+      :title="t('releases.empty')"
+      :description="t('releases.emptyHint')"
+      test-id="releases-empty"
+    />
 
     <ConfirmDialog
       :open="Boolean(rollbackTarget)"
-      title="回滚规则版本"
+      :title="t('releases.rollbackTitle')"
       test-id="rollback-dialog"
       :with-reason="false"
       confirm-test="rollback-confirm"
-      confirm-text="确认回滚"
+      :confirm-text="t('releases.rollbackConfirm')"
+      tone="danger"
       @cancel="rollbackTarget = null"
       @confirm="submitRollback"
     >
-      将回滚到 <code>{{ rollbackTarget?.ruleset_version }}</code>，当前 active 版本会标记为
-      rolled_back，并写入审计。
-      <label class="field">
-        <span>回滚说明</span>
-        <textarea v-model="rollbackReason" data-test="rollback-reason" rows="3" />
+      {{ t('releases.rollbackBody') }}
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('releases.rollbackReason') }}</span>
+        <textarea v-model="rollbackReason" class="rp-textarea" data-test="rollback-reason" rows="3" />
       </label>
     </ConfirmDialog>
   </div>

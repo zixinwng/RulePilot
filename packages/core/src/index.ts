@@ -36,9 +36,70 @@ export {
 export {
   processQueryJudgeWebhook,
   processTrafficLabWebhook,
+  processCaseLoopWebhook,
   type WebhookResult,
 } from './integrations/webhook-handlers.js';
-export { notifyCaseLoop } from './integrations/caseloop.js';
+export { notifyCaseLoop, fetchCaseLoopCluster } from './integrations/caseloop.js';
+export {
+  createTrafficLabExperiment,
+  type CreateExperimentInput,
+  type CreateExperimentResult,
+} from './integrations/trafficlab.js';
+export {
+  resolveAiProvider,
+  reviewThreshold,
+  AiGenerationError,
+  DEFAULT_AI_TIMEOUT_MS,
+  DEFAULT_REVIEW_THRESHOLD,
+  type AiProvider,
+  type AiProviderName,
+  type AiRuntimeConfig,
+} from './ai/provider.js';
+export type { WorkersAiBinding } from './ai/workers-ai.js';
+export {
+  buildSuggestionPrompt,
+  SYSTEM_PROMPT,
+} from './ai/prompt.js';
+export { validateAiRules, MAX_AI_PAYLOAD_BYTES } from './ai/safety.js';
+export { generateSuggestion, createPendingClusterSuggestion, type AiServiceRuntime } from './ai/suggest.js';
+export type {
+  AiSuggestionRecord,
+  AiSuggestionResponse,
+  AiSuggestionSource,
+  AiSuggestionStatus,
+  StoredAiRule,
+  AcceptedAiRulesResult,
+} from './ai/types.js';
+export {
+  DEMO_CLUSTERS,
+  demoClusterById,
+  type DemoCluster,
+} from './demo/data.js';
+export {
+  DEFAULT_DEMO_SEED_VERSION,
+  DEFAULT_DEMO_TENANT_SLUG,
+  DEMO_ACCOUNTS,
+  DEMO_OWNER_EMAIL,
+  DEMO_APPROVER_EMAIL,
+  DEMO_PASSWORD,
+  DEMO_ROLES,
+  type DemoConfig,
+  type DemoRole,
+  type DemoAccount,
+} from './demo/config.js';
+export { ensureDemoSeed, type DemoSeedResult } from './demo/seed.js';
+export { demoStatus, type DemoStatus } from './demo/status.js';
+export { resolveDemoRuntime, type DemoRuntime } from './demo/guard.js';
+export {
+  AUTOPILOT_STATUSES,
+  AUTOPILOT_STEPS,
+  TERMINAL_STATUSES,
+  mapRun,
+  type AutopilotRunRecord,
+  type AutopilotStatus,
+  type AutopilotStep,
+} from './autopilot/store.js';
+export { createExperimentAndPublish } from './autopilot/pipeline.js';
 export { createAdapter } from './connectors/index.js';
 export type {
   SearchRequest,

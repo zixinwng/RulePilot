@@ -181,8 +181,50 @@ export function registerGateActions(registry: ActionRegistry): void {
     roles: [...WRITE_ROLES],
     scopes: ['rules:write'],
     input: submitSchema,
+    audit: {
+      action: 'release.submitGate',
+      targetType: 'ruleset_release',
+      targetId: (result) => (result as { ruleset_version: string }).ruleset_version,
+      detail: (result) => {
+        const body = result as {
+          gate_run_id: string | null;
+          gate_mode: string | null;
+          gate_verdict: string | null;
+        };
+        return {
+          gate_run_id: body.gate_run_id,
+          gate_mode: body.gate_mode,
+          gate_verdict: body.gate_verdict,
+        };
+      },
+    },
     async handler(input, ctx) {
       const release = await findRelease(ctx.db, ctx.tenantId, input.ruleset_version);
+      if (ctx.demo?.enabled) {
+        const attempts = release.gate_attempts + 1;
+        const gateRunId = `gate_demo_${release.ruleset_version}_${attempts}`;
+        const result = {
+          gate_run_id: gateRunId,
+          status: 'completed',
+          mode: input.mode,
+          verdict: 'pass',
+          metrics: { candidate_ndcg: 0.78, baseline_ndcg: 0.71 },
+          failed_checks: [],
+          regressed_queries: [],
+          demo_simulated: true,
+        };
+        await ctx.db.run(
+          `update ruleset_releases
+              set gate_run_id = ?, gate_mode = ?, gate_attempts = ?, gate_verdict = ?, gate_result_json = ?
+            where tenant_id = ? and ruleset_version = ?`,
+          [gateRunId, input.mode, attempts, 'pass', JSON.stringify(result), ctx.tenantId, release.ruleset_version],
+        );
+        return {
+          ...mapRelease(await findRelease(ctx.db, ctx.tenantId, release.ruleset_version)),
+          idempotency_key: `${release.ruleset_version}-gate-${attempts}`,
+          demo_simulated: true,
+        };
+      }
       const link = await findQueryJudgeLink(ctx);
       const config = safeJson(link.config_json);
       const projectId =
@@ -259,10 +301,25 @@ export function registerGateActions(registry: ActionRegistry): void {
     roles: [...WRITE_ROLES],
     scopes: ['rules:write'],
     input: refreshSchema,
+    audit: {
+      action: 'release.refreshGate',
+      targetType: 'ruleset_release',
+      targetId: (result) => (result as { ruleset_version: string }).ruleset_version,
+      detail: (result) => ({
+        gate_run_id: (result as { gate_run_id: string | null }).gate_run_id,
+        gate_verdict: (result as { gate_verdict: string | null }).gate_verdict,
+      }),
+    },
     async handler(input, ctx) {
       const release = await findRelease(ctx.db, ctx.tenantId, input.ruleset_version);
       if (!release.gate_run_id) {
         throw new AppError('gate_not_submitted', 409, 'This release has no QueryJudge gate');
+      }
+      if (ctx.demo?.enabled) {
+        return {
+          ...mapRelease(release),
+          demo_simulated: true,
+        };
       }
       const link = await findQueryJudgeLink(ctx);
       const result = await callQueryJudge(

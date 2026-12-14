@@ -1,16 +1,27 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
-import { messageOf, useApi } from '../../api/index.js';
+import { computed, onMounted, reactive, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useApi } from '../../api/index.js';
+import { useErrorCopy } from '../../composables/error-copy.js';
+import { formatDateTime } from '../../composables/format.js';
 import type { AuditEntry } from '../../api/types.js';
 import PageHeader from '../../components/PageHeader.vue';
 import StatusBadge from '../../components/StatusBadge.vue';
-import ErrorNotice from '../../components/ErrorNotice.vue';
+import FilterBar from '../../components/FilterBar.vue';
+import DataTable from '../../components/DataTable.vue';
+import type { DataColumn } from '../../components/data-table.js';
+import AppButton from '../../components/AppButton.vue';
+import ErrorState from '../../components/ErrorState.vue';
+import TechnicalDetails from '../../components/TechnicalDetails.vue';
 
 const api = useApi();
+const { t } = useI18n();
+const { errorText, errorCode } = useErrorCopy();
+
 const entries = ref<AuditEntry[]>([]);
 const total = ref(0);
 const loading = ref(false);
-const error = ref<string | null>(null);
+const error = ref<unknown>(null);
 const filters = reactive({
   action: '',
   target_type: '',
@@ -19,6 +30,30 @@ const filters = reactive({
   from: '',
   to: '',
 });
+
+const appliedCount = computed(
+  () => Object.values(filters).filter((value) => value.trim()).length,
+);
+
+const columns = computed<DataColumn[]>(() => [
+  { key: 'created_at', label: t('admin.audit.columns.time') },
+  { key: 'actor', label: t('admin.audit.columns.actor') },
+  { key: 'action', label: t('admin.audit.columns.action') },
+  { key: 'target', label: t('admin.audit.columns.target') },
+  { key: 'ip', label: t('admin.audit.columns.ip') },
+]);
+
+const rows = computed<Array<Record<string, unknown>>>(() =>
+  entries.value.map((entry) => ({
+    id: entry.id,
+    created_at: formatDateTime(entry.created_at),
+    actor: `${entry.actor_type}:${entry.actor_id}`,
+    action: entry.action,
+    target: `${entry.target_type ?? '—'}:${entry.target_id ?? '—'}`,
+    ip: entry.ip ?? '—',
+    detail: entry.detail,
+  })),
+);
 
 function buildFilters(): Record<string, unknown> {
   const payload: Record<string, unknown> = { limit: 100 };
@@ -39,86 +74,95 @@ async function load(): Promise<void> {
     entries.value = response.items ?? [];
     total.value = response.total ?? entries.value.length;
   } catch (caught) {
-    error.value = messageOf(caught);
+    error.value = caught;
   } finally {
     loading.value = false;
   }
+}
+
+function reset(): void {
+  filters.action = '';
+  filters.target_type = '';
+  filters.target_id = '';
+  filters.actor_id = '';
+  filters.from = '';
+  filters.to = '';
+  void load();
 }
 
 onMounted(load);
 </script>
 
 <template>
-  <div class="page">
+  <div class="qj-page">
     <PageHeader
-      eyebrow="Audit trail"
-      title="审计日志"
-      subtitle="仅追加、不可篡改；可按操作者、Action、目标与时间范围检索。"
+      :eyebrow="t('nav.groups.settings')"
+      :title="t('admin.audit.title')"
+      :subtitle="t('admin.audit.subtitle')"
     >
-      <StatusBadge tone="neutral">共 {{ total }} 条</StatusBadge>
-      <StatusBadge tone="info">只读</StatusBadge>
+      <StatusBadge tone="neutral">{{ t('admin.audit.total', { count: total }) }}</StatusBadge>
+      <StatusBadge tone="info">{{ t('admin.audit.readonly') }}</StatusBadge>
     </PageHeader>
 
-    <section class="panel filters">
-      <label class="field">
-        <span>Action</span>
-        <input v-model="filters.action" data-test="audit-action" placeholder="release.publish" />
+    <FilterBar :applied-count="appliedCount" @reset="reset">
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.action') }}</span>
+        <input v-model="filters.action" class="rp-input" data-test="audit-action" :placeholder="t('admin.audit.actionPlaceholder')" />
       </label>
-      <label class="field">
-        <span>Target type</span>
-        <input v-model="filters.target_type" placeholder="ruleset_release" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.targetType') }}</span>
+        <input v-model="filters.target_type" class="rp-input" />
       </label>
-      <label class="field">
-        <span>Target ID</span>
-        <input v-model="filters.target_id" placeholder="rp-main-v2" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.targetId') }}</span>
+        <input v-model="filters.target_id" class="rp-input" />
       </label>
-      <label class="field">
-        <span>Actor ID</span>
-        <input v-model="filters.actor_id" placeholder="usr_…" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.actorId') }}</span>
+        <input v-model="filters.actor_id" class="rp-input" />
       </label>
-      <label class="field">
-        <span>From</span>
-        <input v-model="filters.from" data-test="audit-from" placeholder="2026-12-01T00:00:00Z" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.from') }}</span>
+        <input v-model="filters.from" class="rp-input" data-test="audit-from" />
       </label>
-      <label class="field">
-        <span>To</span>
-        <input v-model="filters.to" placeholder="2026-12-31T23:59:59Z" />
+      <label class="rp-field">
+        <span class="rp-field__label">{{ t('admin.audit.to') }}</span>
+        <input v-model="filters.to" class="rp-input" />
       </label>
-      <button type="button" class="secondary" data-test="audit-search" @click="load">查询</button>
-    </section>
+      <template #actions>
+        <AppButton variant="secondary" size="sm" test-id="audit-search" @click="load">
+          {{ t('admin.audit.search') }}
+        </AppButton>
+      </template>
+    </FilterBar>
 
-    <ErrorNotice v-if="error" :message="error" @retry="load" />
-    <p v-if="loading" class="muted">查询审计日志…</p>
-    <div v-else class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>时间</th>
-            <th>Actor</th>
-            <th>Action</th>
-            <th>Target</th>
-            <th>Detail</th>
-            <th>IP</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="entry in entries" :key="entry.id" :data-test="`audit-row-${entry.id}`">
-            <td class="muted">{{ entry.created_at }}</td>
-            <td>
-              <code>{{ entry.actor_type }}:{{ entry.actor_id }}</code>
-            </td>
-            <td><StatusBadge tone="info">{{ entry.action }}</StatusBadge></td>
-            <td>
-              <code>{{ entry.target_type ?? '—' }}:{{ entry.target_id ?? '—' }}</code>
-            </td>
-            <td><code class="detail-json">{{ JSON.stringify(entry.detail) }}</code></td>
-            <td class="muted">{{ entry.ip ?? '—' }}</td>
-          </tr>
-          <tr v-if="!entries.length">
-            <td colspan="6" class="muted">没有符合条件的审计记录。</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <ErrorState v-if="error" :message="errorText(error)" :code="errorCode(error)" @retry="load" />
+
+    <DataTable
+      :columns="columns"
+      :rows="rows"
+      :loading="loading"
+      row-test-prefix="audit-row"
+      :empty-title="t('admin.audit.empty')"
+      :empty-description="t('admin.audit.emptyHint')"
+      test-id="audit-table"
+    >
+      <template #cell-actor="{ row }">
+        <code>{{ row.actor }}</code>
+      </template>
+      <template #cell-action="{ row }">
+        <StatusBadge tone="info">{{ row.action }}</StatusBadge>
+      </template>
+      <template #cell-target="{ row }">
+        <code>{{ row.target }}</code>
+      </template>
+      <template #actions="{ row }">
+        <TechnicalDetails
+          :entries="[
+            { label: t('admin.audit.detail'), value: JSON.stringify(row.detail ?? {}) },
+          ]"
+        />
+      </template>
+    </DataTable>
   </div>
 </template>

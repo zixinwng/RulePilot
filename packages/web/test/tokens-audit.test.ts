@@ -63,7 +63,7 @@ describe('/admin/tokens', () => {
     setupApi({ 'token.list': () => ({ items: [] }) });
     const wrapper = mountPage(TokensPage, { pinia });
     await flushPromises();
-    expect(wrapper.find('[data-test="tokens-readonly"]').text()).toContain('仅 tenant_admin');
+    expect(wrapper.find('[data-test="tokens-readonly"]').text()).toContain('仅空间管理员');
     expect(wrapper.find('[data-test="token-create"]').attributes('disabled')).toBeDefined();
   });
 });

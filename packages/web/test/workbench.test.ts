@@ -56,7 +56,7 @@ describe('/workbench', () => {
     expect(wrapper.find('[data-test="item-card-sku_16"]').exists()).toBe(true);
     expect(wrapper.find('[data-test="item-card-sku_case_16p"]').exists()).toBe(true);
     expect(wrapper.find('[data-test="diff-promoted-sku_16"]').text()).toContain('#1');
-    expect(wrapper.find('[data-test="diff-simulated-mode"]').text()).toContain('local_rerank');
+    expect(wrapper.find('[data-test="diff-simulated-mode"]').text()).toContain('本地规则重排');
     expect(wrapper.find('[data-test="conflict-warning"]').exists()).toBe(true);
   });
 
@@ -104,7 +104,7 @@ describe('/workbench', () => {
     await wrapper.find('[data-test="item-card-sku_16"]').trigger('mouseenter');
     const button = wrapper.find('[data-test="card-global-block-sku_16"]');
     expect(button.attributes('disabled')).toBeDefined();
-    expect(wrapper.find('[data-test="role-explanation"]').text()).toContain('safety_operator');
+    expect(wrapper.find('[data-test="role-explanation"]').text()).toContain('安全运营');
   });
 
   it('publishes an emergency global blocklist change for safety operators', async () => {

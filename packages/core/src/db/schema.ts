@@ -1,4 +1,4 @@
-import { integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 export const tenants = sqliteTable('tenants', {
@@ -225,6 +225,71 @@ export const rulesetReleases = sqliteTable(
     ),
   ],
 );
+
+export const aiSuggestions = sqliteTable('ai_suggestions', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id')
+    .notNull()
+    .references(() => tenants.id),
+  sourceType: text('source_type').notNull(),
+  sourceClusterId: text('source_cluster_id'),
+  sourceCaseId: text('source_case_id'),
+  sourceCaseIdsJson: text('source_case_ids_json'),
+  sourceQuery: text('source_query'),
+  rulesetId: text('ruleset_id'),
+  provider: text('provider').notNull(),
+  model: text('model').notNull(),
+  confidenceMax: real('confidence_max').notNull().default(0),
+  status: text('status').notNull(),
+  rulesJson: text('rules_json').notNull().default('[]'),
+  warningsJson: text('warnings_json').notNull().default('[]'),
+  acceptedRulesJson: text('accepted_rules_json'),
+  acceptedAt: text('accepted_at'),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const autopilotRuns = sqliteTable(
+  'autopilot_runs',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    rulesetId: text('ruleset_id')
+      .notNull()
+      .references(() => ruleSets.id),
+    suggestionId: text('suggestion_id'),
+    status: text('status').notNull(),
+    currentStep: text('current_step').notNull(),
+    stepsJson: text('steps_json').notNull().default('[]'),
+    sourceRefJson: text('source_ref_json').notNull().default('{}'),
+    previewSnapshotJson: text('preview_snapshot_json'),
+    rulesetVersion: text('ruleset_version'),
+    gateRunId: text('gate_run_id'),
+    experimentId: text('experiment_id'),
+    errorJson: text('error_json'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    createdBy: text('created_by').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('autopilot_runs_tenant_idempotency_unique').on(
+      table.tenantId,
+      table.idempotencyKey,
+    ),
+    uniqueIndex('autopilot_runs_gate_run_idx').on(table.tenantId, table.gateRunId),
+  ],
+);
+
+export const demoSeedState = sqliteTable('demo_seed_state', {
+  tenantId: text('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id),
+  seedVersion: text('seed_version').notNull(),
+  seededAt: text('seeded_at').notNull(),
+});
 
 export const webhookDeliveries = sqliteTable(
   'webhook_deliveries',

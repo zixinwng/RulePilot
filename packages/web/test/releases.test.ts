@@ -33,9 +33,9 @@ describe('/releases', () => {
     const wrapper = mountPage(ReleasesPage, { pinia });
     await flushPromises();
 
-    expect(wrapper.find('[data-test="release-row-rp-main-v3"]').text()).toContain('active');
+    expect(wrapper.find('[data-test="release-row-rp-main-v3"]').text()).toContain('生产中');
     expect(wrapper.find('[data-test="release-row-rp-main-v2"]').text()).toContain('exp_101');
-    expect(wrapper.find('[data-test="release-row-rp-main-v1"]').text()).toContain('superseded');
+    expect(wrapper.find('[data-test="release-row-rp-main-v1"]').text()).toContain('已被替代');
     expect(wrapper.find('[data-test="trafficlab-not-connected"]').exists()).toBe(true);
   });
 

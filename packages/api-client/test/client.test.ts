@@ -44,6 +44,53 @@ describe('api-client', () => {
     await expect(client.me()).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
+  it('exposes typed AI, batch preview, autopilot and demo helpers', async () => {
+    const calls: Array<{ url: string; body: string }> = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), body: String(init?.body ?? '') });
+      if (String(url).endsWith('/api/demo/status')) {
+        return jsonResponse({ data: { enabled: true, features: ['ai_suggest'] } });
+      }
+      return jsonResponse({ data: { ok: true } });
+    });
+    const client = createApiClient({ baseUrl: 'https://rp.test', fetchImpl });
+
+    await client.ai.suggestRules({ query: 'iphone16pro', ruleset_id: 'rs_main' });
+    await client.ai.acceptSuggestion({ suggestion_id: 'ais_1', rule_indexes: [0] });
+    await client.workbench.batchPreview({
+      ruleset_id: 'rs_main',
+      queries: ['a', 'b'],
+    });
+    await client.autopilot.start({
+      ruleset_id: 'rs_main',
+      source: { type: 'query', query: 'iphone16pro' },
+    });
+    await client.autopilot.continue({ run_id: 'apr_1' });
+    await client.autopilot.refreshGate({ run_id: 'apr_1' });
+    await client.autopilot.retry({ run_id: 'apr_1' });
+    await client.autopilot.cancel({ run_id: 'apr_1' });
+    await client.autopilot.get({ run_id: 'apr_1' });
+    await client.autopilot.list({ ruleset_id: 'rs_main' });
+    await expect(client.demo.status()).resolves.toMatchObject({ enabled: true });
+    await client.demo.session('approver');
+
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://rp.test/api/actions/ai.suggestRules',
+      'https://rp.test/api/actions/ai.acceptSuggestion',
+      'https://rp.test/api/actions/workbench.batchPreview',
+      'https://rp.test/api/actions/autopilot.start',
+      'https://rp.test/api/actions/autopilot.continue',
+      'https://rp.test/api/actions/autopilot.refreshGate',
+      'https://rp.test/api/actions/autopilot.retry',
+      'https://rp.test/api/actions/autopilot.cancel',
+      'https://rp.test/api/actions/autopilot.get',
+      'https://rp.test/api/actions/autopilot.list',
+      'https://rp.test/api/demo/status',
+      'https://rp.test/api/demo/session',
+    ]);
+    expect(calls[11]?.body).toBe(JSON.stringify({ role: 'approver' }));
+  });
+
   it('re-exports the shared canonical query hash', () => {
     expect(queryHash('  iPhone   16 Pro  ')).toBe(
       'db653e587aced9258d7f6dab01205e0e799f31748bd74f2785787fb4ef8bc307',

@@ -3,6 +3,7 @@ import type { ActionContext, ActionRegistry } from './registry.js';
 import { getActiveBlocklistEnvelope } from '../blocklist/delivery.js';
 import { AppError, invalidParams } from '../errors.js';
 import { notifyCaseLoop } from '../integrations/caseloop.js';
+import { createTrafficLabExperiment } from '../integrations/trafficlab.js';
 import { detectConflicts } from '../rules/conflicts.js';
 import { compileRuleset } from '../rules/compiler.js';
 import {
@@ -351,33 +352,52 @@ export function registerReleaseActions(registry: ActionRegistry): void {
         };
       }
 
-      const link = await ctx.db.get<{ id: string }>(
-        "select id from sister_links where tenant_id = ? and type = 'trafficlab' and enabled = 1 limit 1",
-        [ctx.tenantId],
+      await blockingRecheck(ctx, release);
+      const experiment = await createTrafficLabExperiment(
+        {
+          db: ctx.db,
+          tenantId: ctx.tenantId,
+          now: ctx.now,
+          encryption: ctx.encryption,
+          fetchImpl: ctx.fetchImpl,
+          demo: ctx.demo?.enabled,
+        },
+        {
+          rulesetId: release.ruleset_id,
+          rulesetVersion: release.ruleset_version,
+          runId: `publish-${release.ruleset_version}`,
+        },
       );
-      if (!link) {
+      let reloaded: ReleaseRow;
+      try {
+        await transitionRelease(ctx.db, release, 'published_experiment', {
+          published_by: ctx.actor.id,
+          published_at: ctx.now.toISOString(),
+        });
+        await ctx.db.run(
+          'update ruleset_releases set linked_experiment_id = ?, target = ? where tenant_id = ? and ruleset_version = ?',
+          [experiment.experiment_id, 'trafficlab', ctx.tenantId, release.ruleset_version],
+        );
+        reloaded = await findRelease(ctx.db, ctx.tenantId, release.ruleset_version);
+      } catch (error) {
         throw new AppError(
-          'integration_not_configured',
-          409,
-          'TrafficLab link is not configured',
+          'local_transition_failed',
+          502,
+          'TrafficLab created the experiment but the local release transition failed',
+          { experiment_id: experiment.experiment_id, cause: (error as Error).message },
         );
       }
-      await blockingRecheck(ctx, release);
-      const updated = await transitionRelease(ctx.db, release, 'published_experiment', {
-        published_by: ctx.actor.id,
-        published_at: ctx.now.toISOString(),
-      });
-      await ctx.db.run(
-        'update ruleset_releases set linked_experiment_id = ?, target = ? where tenant_id = ? and ruleset_version = ?',
-        [input.experiment_id ?? null, 'trafficlab', ctx.tenantId, release.ruleset_version],
-      );
-      const reloaded = await findRelease(ctx.db, ctx.tenantId, release.ruleset_version);
       await notifyCaseLoop(
-        { db: ctx.db, tenantId: ctx.tenantId, now: ctx.now, encryption: ctx.encryption, fetchImpl: ctx.fetchImpl },
+        { db: ctx.db, tenantId: ctx.tenantId, now: ctx.now, encryption: ctx.encryption, fetchImpl: ctx.fetchImpl, demo: ctx.demo?.enabled },
         reloaded,
         'ruleset.published',
       );
-      return { ...mapRelease(reloaded), previous_status: release.status, ruleset_slug: ruleset.slug };
+      return {
+        ...mapRelease(reloaded),
+        previous_status: release.status,
+        ruleset_slug: ruleset.slug,
+        demo_simulated: experiment.simulated || undefined,
+      };
     },
   });
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ElTag } from 'element-plus';
+
 const props = withDefaults(
   defineProps<{
     tone?: 'neutral' | 'success' | 'danger' | 'warning' | 'info';
@@ -9,7 +11,7 @@ const props = withDefaults(
 </script>
 
 <template>
-  <span class="badge" :class="`badge-${props.tone}`">
+  <ElTag class="rp-badge" :class="`rp-badge--${props.tone}`" :disable-transitions="true">
     <slot>{{ props.label }}</slot>
-  </span>
+  </ElTag>
 </template>

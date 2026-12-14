@@ -1,11 +1,12 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { mount, RouterLinkStub, type MountingOptions } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import type { Component } from 'vue';
 import { vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import { setApi, type Api } from '../src/api/index.js';
 import { useSessionStore } from '../src/stores/session.js';
-import { messages } from '../src/i18n/messages.js';
+import { messages } from '../src/locales/zh-CN.js';
 
 export type ActionHandler = (input: unknown) => unknown | Promise<unknown>;
 
@@ -30,6 +31,11 @@ export function createFakeApi(handlers: Record<string, ActionHandler>) {
     login: (input: unknown) => call('login', input),
     logout: () => call('logout'),
     setup: (input: unknown) => call('setup', input),
+    register: (input: unknown) => call('register', input),
+    demo: {
+      status: () => call('demo.status'),
+      session: (role: string) => call('demo.session', { role }),
+    },
   } as unknown as Api;
   return { api, action };
 }
@@ -75,6 +81,56 @@ export function mountPage(
     },
     attachTo: document.body,
   });
+}
+
+export async function mountWithRouter(
+  component: Component,
+  options: {
+    pinia: ReturnType<typeof createPinia>;
+    path?: string;
+    props?: Record<string, unknown>;
+  },
+) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'landing', component: { template: '<div />' }, meta: { public: true } },
+      { path: '/login', name: 'login', component: { template: '<div />' }, meta: { public: true } },
+      {
+        path: '/workbench',
+        name: 'workbench',
+        component: { template: '<div />' },
+        meta: { title: 'pageTitles.workbench' },
+      },
+      { path: '/rulesets', name: 'rulesets', component: { template: '<div />' }, meta: { title: 'pageTitles.rulesets' } },
+      { path: '/rulesets/:id', name: 'ruleset-detail', component: { template: '<div />' }, meta: { title: 'pageTitles.rulesetDetail' } },
+      { path: '/releases', name: 'releases', component: { template: '<div />' }, meta: { title: 'pageTitles.releases' } },
+      { path: '/gates', name: 'gates', component: { template: '<div />' }, meta: { title: 'pageTitles.gates' } },
+      { path: '/approvals', name: 'approvals', component: { template: '<div />' }, meta: { title: 'pageTitles.approvals' } },
+      { path: '/blocklist', name: 'blocklist', component: { template: '<div />' }, meta: { title: 'pageTitles.blocklist' } },
+      { path: '/admin/connectors', name: 'connectors', component: { template: '<div />' }, meta: { title: 'pageTitles.connectors' } },
+      { path: '/admin/integrations', name: 'integrations', component: { template: '<div />' }, meta: { title: 'pageTitles.integrations' } },
+      { path: '/admin/tokens', name: 'tokens', component: { template: '<div />' }, meta: { title: 'pageTitles.tokens' } },
+      { path: '/admin/audit', name: 'audit', component: { template: '<div />' }, meta: { title: 'pageTitles.audit' } },
+    ],
+  });
+  await router.push(options.path ?? '/workbench');
+  await router.isReady();
+  const wrapper = mount(component, {
+    props: options.props,
+    global: { plugins: [options.pinia, testI18n(), router] },
+    attachTo: document.body,
+  });
+  return { wrapper, router };
+}
+
+export function setViewportWidth(width: number): void {
+  Object.defineProperty(window, 'innerWidth', {
+    configurable: true,
+    writable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event('resize'));
 }
 
 export function setupApi(handlers: Record<string, ActionHandler>) {

@@ -1,0 +1,33 @@
+{
+  "name": "rulepilot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-01",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rulepilot",
+      "database_id": "REPLACE_WITH_PRODUCTION_D1_ID"
+    }
+  ],
+  "env": {
+    "demo": {
+      "name": "rulepilot-demo",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "rulepilot-demo",
+          "database_id": "REPLACE_WITH_DEMO_D1_ID"
+        }
+      ],
+      "ai": { "binding": "AI" },
+      "vars": {
+        "RULEPILOT_DEMO_MODE": "true",
+        "RULEPILOT_DEMO_TENANT_SLUG": "demo",
+        "RULEPILOT_DEMO_SEED_VERSION": "2026-12-13.1",
+        "RULEPILOT_AI_PROVIDER": "workers_ai",
+        "RULEPILOT_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct"
+      }
+    }
+  }
+}

@@ -15,9 +15,22 @@ import { registerReleaseActions } from './actions/releases.js';
 import { registerGateActions } from './actions/gates.js';
 import { registerCaseLoopActions } from './actions/caseloop.js';
 import { registerTenantActions } from './actions/settings.js';
+import { registerAiActions } from './actions/ai.js';
+import { registerAutopilotActions } from './actions/autopilot.js';
 import { appendAudit } from './actions/audit.js';
+import type { AiRuntimeConfig } from './ai/provider.js';
 import { getActiveBlocklistEnvelope } from './blocklist/delivery.js';
 import {
+  DEMO_APPROVER_EMAIL,
+  DEMO_OWNER_EMAIL,
+  DEMO_ROLES,
+  type DemoConfig,
+} from './demo/config.js';
+import { resolveDemoRuntime } from './demo/guard.js';
+import { ensureDemoSeed } from './demo/seed.js';
+import { demoStatus } from './demo/status.js';
+import {
+  processCaseLoopWebhook,
   processQueryJudgeWebhook,
   processTrafficLabWebhook,
 } from './integrations/webhook-handlers.js';
@@ -93,6 +106,8 @@ export interface AppDependencies {
   sessionTtlMs?: number;
   secureCookies?: boolean;
   publicBaseUrl?: string;
+  ai?: AiRuntimeConfig;
+  demo?: boolean | DemoConfig;
 }
 
 interface AppVariables {
@@ -189,6 +204,7 @@ export function createApp(deps: AppDependencies): Hono {
   const encryption: Encryption = createEncryption(deps.encryptionKey);
   const now = () => (deps.now ? deps.now() : new Date());
   const db = deps.db;
+  const demo = resolveDemoRuntime(deps.demo);
   const app = new Hono<{ Variables: AppVariables }>();
   const registry = new ActionRegistry();
   registerConnectorActions(registry);
@@ -202,21 +218,30 @@ export function createApp(deps: AppDependencies): Hono {
   registerGateActions(registry);
   registerCaseLoopActions(registry);
   registerTenantActions(registry);
+  registerAiActions(registry);
+  registerAutopilotActions(registry);
 
-  const setSessionCookie = (c: Context, token: string) => {
+  const setSessionCookie = (c: Context, token: string, ttlMs?: number) => {
     setCookie(c, COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'Lax',
       path: '/',
       secure: deps.secureCookies ?? false,
-      maxAge: Math.floor((deps.sessionTtlMs ?? 7 * 24 * 60 * 60 * 1000) / 1000),
+      maxAge: Math.floor((ttlMs ?? deps.sessionTtlMs ?? 7 * 24 * 60 * 60 * 1000) / 1000),
     });
   };
 
-  const issueSession = async (tenantId: string, userId: string, membershipId: string) => {
+  const issueSession = async (
+    tenantId: string,
+    userId: string,
+    membershipId: string,
+    ttlMs?: number,
+  ) => {
     const token = randomToken('rps');
     const issuedAt = now();
-    const expiresAt = new Date(issuedAt.getTime() + (deps.sessionTtlMs ?? 7 * 24 * 60 * 60 * 1000));
+    const expiresAt = new Date(
+      issuedAt.getTime() + (ttlMs ?? deps.sessionTtlMs ?? 7 * 24 * 60 * 60 * 1000),
+    );
     await db.run(
       `insert into sessions (id, tenant_id, user_id, membership_id, token_hash, expires_at, created_at)
        values (?, ?, ?, ?, ?, ?, ?)`,
@@ -242,6 +267,59 @@ export function createApp(deps: AppDependencies): Hono {
   };
 
   app.get('/api/health', (c) => c.json({ data: { status: 'ok' } }));
+
+  const demoRoleSchema = z.object({ role: z.enum(DEMO_ROLES) });
+
+  app.get('/api/demo/status', async (c) => {
+    if (!demo) return c.json({ data: { enabled: false } });
+    await ensureDemoSeed({ db, now: now(), encryption, demo });
+    return c.json({ data: await demoStatus(db, demo) });
+  });
+
+  app.post('/api/demo/session', async (c) => {
+    if (!demo) throw new AppError('not_found', 404, 'Demo mode is not enabled');
+    const input = parseInput(demoRoleSchema, await readJson(c));
+    await ensureDemoSeed({ db, now: now(), encryption, demo });
+    const email = input.role === 'tenant_admin' ? DEMO_OWNER_EMAIL : DEMO_APPROVER_EMAIL;
+    const tenant = await db.get<{ id: string; slug: string; name: string }>(
+      'select id, slug, name from tenants where slug = ?',
+      [demo.tenantSlug],
+    );
+    const user = await db.get<{ id: string; email: string; display_name: string }>(
+      'select id, email, display_name from users where email = ?',
+      [email],
+    );
+    const membership = tenant && user
+      ? await db.get<{ id: string; role: Role }>(
+          'select id, role from memberships where tenant_id = ? and user_id = ?',
+          [tenant.id, user.id],
+        )
+      : undefined;
+    if (!tenant || !user || !membership || membership.role !== input.role) {
+      throw new AppError('internal_error', 500, 'Demo account is not seeded');
+    }
+    const token = await issueSession(tenant.id, user.id, membership.id, demo.sessionTtlMs);
+    setSessionCookie(c, token, demo.sessionTtlMs);
+    await appendAudit(db, {
+      tenantId: tenant.id,
+      actorType: 'user',
+      actorId: user.id,
+      action: 'demo.session',
+      targetType: 'user',
+      targetId: user.id,
+      detail: { role: input.role },
+      now: now(),
+    });
+    return c.json({
+      data: {
+        role: input.role,
+        user: { id: user.id, email: user.email, display_name: user.display_name },
+        tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
+        redirect_url: '/workbench',
+        expires_in_seconds: Math.floor(demo.sessionTtlMs / 1000),
+      },
+    });
+  });
 
   app.post('/api/auth/setup', async (c) => {
     const input = parseInput(setupSchema, await readJson(c));
@@ -526,10 +604,20 @@ export function createApp(deps: AppDependencies): Hono {
     return row && row.status === 'active' ? row : null;
   };
 
+  const webhookRuntime = () => ({
+    db,
+    now: now(),
+    encryption,
+    fetchImpl: deps.fetchImpl,
+    ai: deps.ai,
+    demo: demo?.enabled,
+    publicBaseUrl: deps.publicBaseUrl,
+  });
+
   app.post('/v1/webhooks/trafficlab', async (c) => {
     const raw = await c.req.text();
     const result = await processTrafficLabWebhook(
-      { db, now: now(), encryption, fetchImpl: deps.fetchImpl },
+      webhookRuntime(),
       (name) => c.req.header(name),
       raw,
     );
@@ -539,11 +627,22 @@ export function createApp(deps: AppDependencies): Hono {
   app.post('/v1/webhooks/queryjudge', async (c) => {
     const raw = await c.req.text();
     const result = await processQueryJudgeWebhook(
-      { db, now: now(), encryption, fetchImpl: deps.fetchImpl },
+      webhookRuntime(),
       (name) => c.req.header(name),
       raw,
     );
     return c.json(result.body, result.status as ContentfulStatusCode);
+  });
+
+  app.post('/v1/webhooks/caseloop', async (c) => {
+    const raw = await c.req.text();
+    const result = await processCaseLoopWebhook(
+      webhookRuntime(),
+      (name) => c.req.header(name),
+      raw,
+    );
+    // CONTRACTS §3.3 direction C freezes a top-level `{ ok, cluster_id, draft_task_id }` body.
+    return c.json(result.body.data ?? result.body, result.status as ContentfulStatusCode);
   });
 
   app.get('/v1/delivery/rulesets/active', async (c) => {
@@ -654,6 +753,8 @@ export function createApp(deps: AppDependencies): Hono {
       encryption,
       fetchImpl: deps.fetchImpl,
       publicBaseUrl: deps.publicBaseUrl ?? 'http://localhost:8787',
+      ai: deps.ai,
+      demo,
     });
     const status = name.endsWith('.create') ? 201 : 200;
     return c.json({ data: result }, status as ContentfulStatusCode);
@@ -667,6 +768,9 @@ export function createApp(deps: AppDependencies): Hono {
   );
 
   app.onError((error, c) => {
+    if (process.env.RULEPILOT_DEBUG === '1' && !isAppError(error)) {
+      console.error('RulePilot request failed:', error);
+    }
     if (isAppError(error)) {
       return c.json(
         {
