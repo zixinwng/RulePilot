@@ -69,7 +69,12 @@ function walk(dir: string): string[] {
   });
 }
 
-const vueFiles = walk(srcRoot).filter((file) => file.endsWith('.vue'));
+const vueFiles = walk(srcRoot).filter(
+  (file) =>
+    file.endsWith('.vue') &&
+    !relative(srcRoot, file).startsWith('ui-kit/') &&
+    !relative(srcRoot, file).startsWith('ui-kit\\'),
+);
 
 function lookup(path: string): unknown {
   return path.split('.').reduce<unknown>((current, part) => {

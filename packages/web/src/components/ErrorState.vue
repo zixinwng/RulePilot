@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import AppButton from './AppButton.vue';
+import { ErrorState as SharedErrorState } from '../ui-kit';
 import TechnicalDetails from './TechnicalDetails.vue';
 
 withDefaults(
@@ -26,15 +26,19 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="rp-state" :data-test="testId" role="alert">
-    <h2 class="rp-state__title">{{ title || t('common.errorTitle') }}</h2>
-    <p class="rp-state__desc">{{ message }}</p>
-    <TechnicalDetails v-if="code" :entries="[{ label: t('technical.errorCode'), value: code }]" />
-    <div class="rp-state__actions">
-      <AppButton variant="secondary" :test-id="retryTest" @click="emit('retry')">
-        {{ retryLabel || t('common.retry') }}
-      </AppButton>
+  <SharedErrorState
+    :title="title || t('common.errorTitle')"
+    :description="message"
+    :retry-label="retryLabel || t('common.retry')"
+    :test-id="testId"
+    :retry-test-id="retryTest"
+    @retry="emit('retry')"
+  >
+    <template v-if="code" #details>
+      <TechnicalDetails :entries="[{ label: t('technical.errorCode'), value: code }]" />
+    </template>
+    <template v-if="$slots.actions" #actions>
       <slot name="actions" />
-    </div>
-  </div>
+    </template>
+  </SharedErrorState>
 </template>

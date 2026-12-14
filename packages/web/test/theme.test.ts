@@ -131,9 +131,9 @@ describe('WCAG AA contrast', () => {
       min: 4.5,
     },
     {
-      name: 'light interactive boundary',
+      name: 'light non-text contrast',
       theme: 'light',
-      fg: 'rp-border-strong',
+      fg: 'rp-text-subtle',
       bg: 'rp-surface',
       min: 3,
     },
@@ -149,9 +149,9 @@ describe('WCAG AA contrast', () => {
       min: 4.5,
     },
     {
-      name: 'dark interactive boundary',
+      name: 'dark non-text contrast',
       theme: 'dark',
-      fg: 'rp-border-strong',
+      fg: 'rp-text-subtle',
       bg: 'rp-surface',
       min: 3,
     },

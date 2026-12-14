@@ -150,6 +150,6 @@ describe('state primitives', () => {
 
     const skeleton = mountWithI18n(AppSkeleton, { lines: 2 });
     expect(skeleton.attributes('role')).toBe('status');
-    expect(skeleton.findAll('.rp-skeleton__line')).toHaveLength(2);
+    expect(skeleton.findAll('.sl-skeleton__line')).toHaveLength(2);
   });
 });

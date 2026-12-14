@@ -14,7 +14,7 @@
   - `packages/core/test/fixtures/runtime-golden-vectors.json`：7 原语、执行顺序、黑名单覆盖 pin、fallback、pin 边界、稳定排序与 6 位精度黄金向量
   - `packages/server/`：Node 宿主（Hono + better-sqlite3），`pnpm --filter @rulepilot/server start`
   - `packages/worker/`：Cloudflare Workers + D1 宿主；`wrangler.jsonc` 提供 `[env.demo]`（独立 D1、`AI` 绑定、Demo 变量与 `deploy:demo` 脚本）、`.dev.vars.example` 说明本地密钥；`src/index.ts` 注入 Workers AI / OpenAI 兼容配置与 Demo 开关
-  - `packages/web/`：Vue 3 + Vite + Element Plus 运营台（公开落地页 `/` + 认证壳层 9 页面组：`/workbench` AI 驾驶舱、`/rulesets[/:id]`、`/blocklist`、`/gates`、`/approvals`、`/releases`、`/admin/connectors`、`/admin/integrations`、`/admin/tokens` + `/admin/audit`）；`src/layouts/AppShell.vue` 提供 56px 顶栏、220px 分组侧栏、三断点抽屉与 Demo 横幅，`src/styles/{tokens,theme,layout,landing}.css` 提供 QueryJudge 同款令牌/明暗主题/布局，`src/components/` 提供 BrandLockup、AppButton、PageHeader、FilterBar、DataTable、EmptyState、ErrorState、AppSkeleton、TechnicalDetails、ItemCard、ItemPicker、RuleDrawer、DiffPanel、ConfirmDialog，`src/locales/zh-CN.ts` 为唯一文案源；Pinia session store、Vue Router 登录/角色守卫、Vue I18n、`api-client` 注入、403 页面与 Standalone 降级；`test/` 覆盖页面契约、AI 驾驶舱、发布链路、落地页、壳层/原语与主题/术语守卫（`pnpm --filter @rulepilot/web test`）
+  - `packages/web/`：Vue 3 + Vite + Element Plus 运营台（公开落地页 `/` + 认证壳层 9 页面组：`/workbench` AI 驾驶舱、`/rulesets[/:id]`、`/blocklist`、`/gates`、`/approvals`、`/releases`、`/admin/connectors`、`/admin/integrations`、`/admin/tokens` + `/admin/audit`）；`src/layouts/AppShell.vue` 包装 `src/ui-kit/` 的共享 `AppShell`（56px 顶栏、220px/184px 分组侧栏、三断点抽屉、顶栏右上角 `DemoStatusChip` 演示状态胶囊），`src/ui-kit/` 由 `../_shared/ui-kit` 单向同步生成（tokens.css、shell.css、AppShell、DemoStatusChip、PageHeader、FilterBar、EmptyState、ErrorState、AppSkeleton、StatusBadge），`src/styles/{tokens,theme,layout,landing}.css` 提供 QueryJudge 同款令牌/明暗主题/布局，`src/components/` 提供 BrandLockup、AppButton、DataTable、TechnicalDetails、ItemCard、ItemPicker、RuleDrawer、DiffPanel、ConfirmDialog 等业务组件，其中 PageHeader / FilterBar / EmptyState / ErrorState / AppSkeleton / StatusBadge 为保留既有 Props/Slots/Emits 的共享原语包装，`src/locales/zh-CN.ts` 为唯一文案源；Pinia session store、Vue Router 登录/角色守卫、Vue I18n、`api-client` 注入、403 页面与 Standalone 降级；`test/` 覆盖页面契约、AI 驾驶舱、发布链路、落地页、壳层/原语与主题/术语守卫（`pnpm --filter @rulepilot/web test`）
   - `packages/api-client/`：类型化客户端（Action 目录、Delivery、错误码、Token 注入）并复用 `@rulepilot/core/client` 的 `query_hash`；`packages/cli/`（`rp`）覆盖草稿/校验/模拟/门禁/发布/审批/回滚/黑名单；`packages/mcp/`（`rulepilot-mcp`）提供 8 工具与 stdio/HTTP JSON-RPC
   - `scripts/check-client-boundary.mjs` + `scripts/test/` + `scripts/fixtures/`：禁止 `web`/`cli`/`mcp` 绕过 `api-client` 直连 `core` 服务端实现
 - **环境变量**：`RULEPILOT_ENCRYPTION_KEY`（必需，解码后 32 字节，base64/hex/raw）、`RULEPILOT_DB_PATH`（默认 `./data/rulepilot.db`）、`RULEPILOT_PUBLIC_BASE_URL`（QueryJudge/CaseLoop 回调地址前缀，默认 `http://localhost:8787`）、`PORT`（默认 `8787`）、`VITE_API_BASE_URL`（Web 构建/开发时后端地址，默认同源）；AI：`RULEPILOT_AI_PROVIDER`（`workers_ai` / `openai_compatible`）、`RULEPILOT_AI_BASE_URL`、`RULEPILOT_AI_API_KEY`、`RULEPILOT_AI_MODEL`（Worker 优先使用 `AI` 绑定，Node 仅 OpenAI 兼容）；Demo：`RULEPILOT_DEMO_MODE`、`RULEPILOT_DEMO_TENANT_SLUG`、`RULEPILOT_DEMO_SEED_VERSION`。
@@ -24,6 +24,7 @@
   - `pnpm --filter @rulepilot/core test`（含 `ai`、`batch-preview`、`autopilot`、`trafficlab`、`caseloop-handoff`、`demo` 契约测试）
   - `pnpm --filter @rulepilot/api-client test` / `pnpm --filter @rulepilot/worker test`
   - `pnpm --filter @rulepilot/web test`（Vue Test Utils + jsdom：workbench AI 驾驶舱、rulesets、blocklist、gates/approvals、releases、admin、落地页、壳层/原语、角色与降级、`theme.test.ts` / `themeContrast.test.ts` / `terminology.test.ts` 守卫）
+  - `node ../_shared/sync-ui-kit.mjs --target "$(pwd)"`（同步跨项目共享 UI Kit 到 `packages/web/src/ui-kit/`）/ `node ../_shared/sync-ui-kit.mjs --check --target "$(pwd)"`（零漂移校验）
   - `pnpm --filter @rulepilot/worker deploy:demo`（通过 `pnpm dlx wrangler` 执行；需替换 `wrangler.jsonc` 中的 D1 id 并配置 `RULEPILOT_ENCRYPTION_KEY` secret）
   - `openspec validate rulepilot-mvp --strict`（规格只读校验）
   - `openspec validate ux-ai-autopilot --strict`（AI 驾驶舱提案规格只读校验）
@@ -65,3 +66,9 @@
   - **改动摘要**：列出关键变更点与涉及模块（1-5 条）。
   - **验证结果**：列出实际运行的测试/类型检查/构建命令及通过情况。
   - **文档同步**：说明是否更新了本仓库 `AGENTS.md` 或相关 `openspec/specs/`。
+
+## 6. 共享 UI Kit 约束（`packages/web/src/ui-kit/`）
+
+- `packages/web/src/ui-kit/` 由工作区根目录 `_shared/ui-kit/` 通过 `_shared/sync-ui-kit.mjs` **单向生成**，文件头带有 `GENERATED FROM _shared/ui-kit — DO NOT EDIT IN SUBPROJECT` 与哈希清单。
+- **严禁在本子项目内手动编辑 `packages/web/src/ui-kit/` 的任何文件**；需要修改公共壳层、Token 或通用展示原语时，只改 `../_shared/ui-kit/`，再运行 `node ../_shared/sync-ui-kit.mjs --target "$(pwd)"` 同步。
+- 每次前端改动验收前必须运行 `node ../_shared/sync-ui-kit.mjs --check --target "$(pwd)"`，确保零漂移；RulePilot 仅保留自身品牌主题覆盖（`--accent*` / `--focus` / `--rp-*` 映射）与业务插槽/逻辑。

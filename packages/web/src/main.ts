@@ -6,6 +6,8 @@ import { i18n } from './i18n/index.js';
 import { createAppRouter } from './router/index.js';
 import { applyTheme, resolveInitialTheme } from './composables/theme.js';
 import 'element-plus/dist/index.css';
+import './ui-kit/tokens.css';
+import './ui-kit/shell.css';
 import './styles/tokens.css';
 import './styles/theme.css';
 import './styles/layout.css';

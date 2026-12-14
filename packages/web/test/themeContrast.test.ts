@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
  */
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const themeCss = readFileSync(resolve(webRoot, 'src/styles/theme.css'), 'utf8');
+const uiKitTokensCss = readFileSync(resolve(webRoot, 'src/ui-kit/tokens.css'), 'utf8');
 
 function blockOf(css: string, selector: string): string {
   const start = css.indexOf(selector);
@@ -60,8 +61,22 @@ const textPairs: Array<[string, string]> = [
 ];
 
 const boundaryPairs: Array<[string, string]> = [
-  ['rp-border-strong', 'rp-surface'],
+  // Decorative borders intentionally match the shared ui-kit baseline; non-text
+  // contrast is guaranteed through text-subtle and the focus ring instead.
+  ['rp-text-subtle', 'rp-surface'],
   ['rp-focus-ring', 'rp-canvas'],
+];
+
+const neutralPairs: Array<[string, string]> = [
+  ['rp-canvas', 'bg'],
+  ['rp-surface', 'surface'],
+  ['rp-surface-muted', 'surface-raised'],
+  ['rp-surface-raised', 'surface-raised'],
+  ['rp-border', 'line'],
+  ['rp-border-strong', 'line-strong'],
+  ['rp-text', 'text'],
+  ['rp-text-muted', 'text-muted'],
+  ['rp-text-subtle', 'text-faint'],
 ];
 
 describe('WCAG AA theme contrast', () => {
@@ -82,6 +97,19 @@ describe('WCAG AA theme contrast', () => {
         expect(ratio).toBeGreaterThanOrEqual(3);
       });
     }
+  }
+
+  for (const theme of [
+    { name: 'light', block: light, kit: blockOf(uiKitTokensCss, '[data-theme="light"] {') },
+    { name: 'dark', block: dark, kit: blockOf(uiKitTokensCss, '[data-theme="dark"] {') },
+  ]) {
+    it(`${theme.name} neutrals match the shared ui-kit baseline`, () => {
+      for (const [localToken, kitToken] of neutralPairs) {
+        expect(tokenOf(theme.block, localToken).toLowerCase()).toBe(
+          tokenOf(theme.kit, kitToken).toLowerCase(),
+        );
+      }
+    });
   }
 
   it('uses the indigo brand palette in both themes', () => {

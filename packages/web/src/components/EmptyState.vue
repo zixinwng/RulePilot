@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { EmptyState as SharedEmptyState } from '../ui-kit';
+
 withDefaults(
   defineProps<{
     title: string;
@@ -10,11 +12,9 @@ withDefaults(
 </script>
 
 <template>
-  <section class="rp-state" :data-test="testId" role="status">
-    <h2 class="rp-state__title">{{ title }}</h2>
-    <p v-if="description" class="rp-state__desc">{{ description }}</p>
-    <div v-if="$slots.actions" class="rp-state__actions">
+  <SharedEmptyState :title="title" :description="description" :test-id="testId">
+    <template v-if="$slots.actions" #actions>
       <slot name="actions" />
-    </div>
-  </section>
+    </template>
+  </SharedEmptyState>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElTag } from 'element-plus';
+import { StatusBadge as SharedStatusBadge } from '../ui-kit';
 
 const props = withDefaults(
   defineProps<{
@@ -11,7 +11,9 @@ const props = withDefaults(
 </script>
 
 <template>
-  <ElTag class="rp-badge" :class="`rp-badge--${props.tone}`" :disable-transitions="true">
-    <slot>{{ props.label }}</slot>
-  </ElTag>
+  <SharedStatusBadge :tone="props.tone" :label="props.label">
+    <template v-if="$slots.default">
+      <slot />
+    </template>
+  </SharedStatusBadge>
 </template>

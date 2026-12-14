@@ -40,8 +40,8 @@
   --rp-radius-xs: 4px;
   --rp-radius-sm: 6px;
   --rp-radius-md: 8px;
-  --rp-radius-lg: 10px;
-  --rp-radius-pill: 999px;
+  --rp-radius-lg: 8px;
+  --rp-radius-pill: 9999px;
 
   /* Elevation */
   --rp-shadow-none: none;

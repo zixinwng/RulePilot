@@ -7,24 +7,36 @@
 [data-theme='light'] {
   color-scheme: light;
 
+  /* RulePilot brand accent: Indigo / Violet. Overrides the shared ui-kit default. */
+  --accent: #6d28d9;
+  --accent-strong: #5b21b6;
+  --accent-on-tint: #5b21b6;
+  --accent-fill: #6d28d9;
+  --accent-fill-hover: #5b21b6;
+  --accent-fill-active: #4c1d95;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(109, 40, 217, 0.08);
+  --focus: #6d28d9;
+
   --rp-primary: #6d28d9;
   --rp-primary-hover: #5b21b6;
   --rp-primary-active: #4c1d95;
   --rp-primary-soft: #f3e8ff;
   --rp-primary-contrast: #ffffff;
 
-  --rp-canvas: #f8fafc;
+  /* Neutral surfaces aligned with ui-kit/tokens.css (QueryJudge baseline). */
+  --rp-canvas: #f7f8fa;
   --rp-surface: #ffffff;
-  --rp-surface-muted: #f1f5f9;
-  --rp-surface-raised: #ffffff;
+  --rp-surface-muted: #f1f3f6;
+  --rp-surface-raised: #f1f3f6;
 
   --rp-text: #0f172a;
   --rp-text-muted: #475569;
-  --rp-text-subtle: #64748b;
+  --rp-text-subtle: #5d6b7e;
   --rp-text-inverse: #f8fafc;
 
-  --rp-border: #e2e8f0;
-  --rp-border-strong: #64748b;
+  --rp-border: #e2e6ec;
+  --rp-border-strong: #cbd2dc;
 
   --rp-success: #15803d;
   --rp-success-soft: #dcfce7;
@@ -36,30 +48,42 @@
   --rp-info-soft: #dbeafe;
 
   --rp-focus-ring: #6d28d9;
-  --rp-overlay: rgba(15, 23, 42, 0.42);
+  --rp-overlay: rgba(15, 23, 42, 0.32);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
+  /* RulePilot brand accent: Violet in dark mode. */
+  --accent: #a78bfa;
+  --accent-strong: #c4b5fd;
+  --accent-on-tint: #c4b5fd;
+  --accent-fill: #6d28d9;
+  --accent-fill-hover: #7c3aed;
+  --accent-fill-active: #5b21b6;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(167, 139, 250, 0.14);
+  --focus: #a78bfa;
+
   --rp-primary: #a78bfa;
   --rp-primary-hover: #c4b5fd;
   --rp-primary-active: #8b5cf6;
   --rp-primary-soft: #2e1065;
-  --rp-primary-contrast: #0b1020;
+  --rp-primary-contrast: #0b0d11;
 
-  --rp-canvas: #0b1020;
-  --rp-surface: #141a2e;
-  --rp-surface-muted: #1b2238;
-  --rp-surface-raised: #1f2740;
+  /* Neutral surfaces aligned with ui-kit/tokens.css (QueryJudge baseline). */
+  --rp-canvas: #0b0d11;
+  --rp-surface: #12151b;
+  --rp-surface-muted: #191d26;
+  --rp-surface-raised: #191d26;
 
-  --rp-text: #e5e7eb;
-  --rp-text-muted: #b6c2d9;
-  --rp-text-subtle: #94a3b8;
-  --rp-text-inverse: #0b1020;
+  --rp-text: #f8fafc;
+  --rp-text-muted: #94a3b8;
+  --rp-text-subtle: #8896ab;
+  --rp-text-inverse: #0b0d11;
 
-  --rp-border: #2b3450;
-  --rp-border-strong: #94a3b8;
+  --rp-border: #242936;
+  --rp-border-strong: #343b4d;
 
   --rp-success: #4ade80;
   --rp-success-soft: #052e16;
@@ -71,7 +95,7 @@
   --rp-info-soft: #172554;
 
   --rp-focus-ring: #a78bfa;
-  --rp-overlay: rgba(2, 6, 23, 0.68);
+  --rp-overlay: rgba(0, 0, 0, 0.56);
 }
 
 /* Element Plus alignment */
