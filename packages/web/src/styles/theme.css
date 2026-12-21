@@ -29,6 +29,7 @@
   --rp-surface: #ffffff;
   --rp-surface-muted: #f1f3f6;
   --rp-surface-raised: #f1f3f6;
+  --rp-surface-hover: #e8ecf2;
 
   --rp-text: #0f172a;
   --rp-text-muted: #475569;
@@ -76,6 +77,7 @@
   --rp-surface: #12151b;
   --rp-surface-muted: #191d26;
   --rp-surface-raised: #191d26;
+  --rp-surface-hover: #222733;
 
   --rp-text: #f8fafc;
   --rp-text-muted: #94a3b8;
@@ -190,4 +192,14 @@ code {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* QJ design-system convergence overrides (see QueryJudge DESIGN.md). */
+.sl-page-header {
+  padding-bottom: var(--rp-space-3);
+}
+
+.sl-page-header__title {
+  font-size: 22px;
+  letter-spacing: -0.02em;
 }

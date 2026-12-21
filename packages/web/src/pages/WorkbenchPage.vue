@@ -563,7 +563,7 @@ onMounted(loadContext);
 </script>
 
 <template>
-  <div class="qj-page">
+  <div class="qj-page workbench-page">
     <PageHeader
       :eyebrow="t('nav.groups.ai')"
       :title="t('workbench.title')"
@@ -579,6 +579,15 @@ onMounted(loadContext);
     </PageHeader>
 
     <section class="rp-panel rp-stack" data-test="workbench-context">
+      <header class="rp-panel__head">
+        <div>
+          <h2 class="rp-panel__title">{{ t('workbench.context.title') }}</h2>
+          <p class="rp-panel__subtitle">{{ t('workbench.context.sourceHint') }}</p>
+        </div>
+        <span class="rp-panel__meta">
+          {{ sourceMode === 'cluster' ? t('workbench.modeCluster') : t('workbench.modeQuery') }}
+        </span>
+      </header>
       <div class="rp-grid rp-grid--3">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.context.ruleset') }}</span>
@@ -671,7 +680,7 @@ onMounted(loadContext);
             {{ item.query }}
           </button>
         </div>
-        <div v-if="selectedCluster" class="rp-grid rp-grid--3">
+        <div v-if="selectedCluster" class="rp-metric-grid rp-cluster-metrics">
           <div class="rp-metric">
             <dt class="rp-metric__label">{{ t('workbench.context.affectedPv') }}</dt>
             <dd class="rp-metric__value">{{ selectedCluster.affected_pv ?? 0 }}</dd>
@@ -682,7 +691,7 @@ onMounted(loadContext);
           </div>
           <div class="rp-metric">
             <dt class="rp-metric__label">{{ t('workbench.context.rootCause') }}</dt>
-            <dd class="rp-text-sm">
+            <dd class="rp-metric__value rp-metric__value--text">
               {{ selectedCluster.root_cause_summary ?? selectedCluster.root_cause_category ?? '—' }}
             </dd>
           </div>
@@ -905,7 +914,7 @@ onMounted(loadContext);
             </AppButton>
           </header>
 
-          <div v-if="batch" class="rp-metric-grid" data-test="batch-summary">
+          <div v-if="batch" class="rp-metric-grid rp-batch-summary" data-test="batch-summary">
             <div class="rp-metric">
               <dt class="rp-metric__label">{{ t('workbench.compare.improved') }}</dt>
               <dd class="rp-metric__value">{{ batch.summary.improved_queries }}</dd>

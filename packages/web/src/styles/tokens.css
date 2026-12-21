@@ -7,7 +7,7 @@
   /* Typography */
   --rp-font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
     -apple-system, 'Segoe UI', sans-serif;
-  --rp-font-mono: 'JetBrains Mono', 'SFMono-Regular', 'Menlo', 'Consolas', monospace;
+  --rp-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', 'Menlo', monospace;
   --rp-font-size-xs: 12px;
   --rp-font-size-sm: 13px;
   --rp-font-size-base: 14px;
@@ -39,7 +39,7 @@
   /* Radius */
   --rp-radius-xs: 4px;
   --rp-radius-sm: 6px;
-  --rp-radius-md: 8px;
+  --rp-radius-md: 6px;
   --rp-radius-lg: 8px;
   --rp-radius-pill: 9999px;
 
@@ -55,10 +55,12 @@
   --rp-content-max-width: 1440px;
   --rp-border-width: 1px;
   --rp-focus-width: 2px;
+  --rp-tap-min: 36px;
+  --rp-tap-primary: 40px;
 
   /* Motion */
-  --rp-transition-fast: 120ms ease;
-  --rp-transition-base: 180ms ease;
+  --rp-transition-fast: 140ms cubic-bezier(0.2, 0, 0, 1);
+  --rp-transition-base: 140ms cubic-bezier(0.2, 0, 0, 1);
 
   /* Layering */
   --rp-z-base: 0;
