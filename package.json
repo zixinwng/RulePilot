@@ -2,6 +2,16 @@
   "name": "rulepilot",
   "version": "0.1.0",
   "private": true,
+  "description": "AI 驱动的搜索干预规则生成、沙箱回放与策略发布引擎 — 7 原语规则、QueryJudge 门禁、双人审批与 TrafficLab 灰度实验",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zixinwng/RulePilot.git"
+  },
+  "homepage": "https://rulepilot.wangzixin1113.workers.dev",
+  "bugs": {
+    "url": "https://github.com/zixinwng/RulePilot/issues"
+  },
   "packageManager": "pnpm@10.30.3",
   "engines": {
     "node": ">=22.12"
