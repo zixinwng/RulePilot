@@ -26,6 +26,7 @@
   - `pnpm --filter @rulepilot/web test`（Vue Test Utils + jsdom：workbench AI 驾驶舱、rulesets、blocklist、gates/approvals、releases、admin、落地页、壳层/原语、角色与降级、`theme.test.ts` / `themeContrast.test.ts` / `terminology.test.ts` 守卫）
   - `node ../_shared/sync-ui-kit.mjs --target "$(pwd)"`（同步跨项目共享 UI Kit 到 `packages/web/src/ui-kit/`）/ `node ../_shared/sync-ui-kit.mjs --check --target "$(pwd)"`（零漂移校验）
   - `pnpm --filter @rulepilot/worker deploy:demo`（通过 `pnpm dlx wrangler` 执行；需替换 `wrangler.jsonc` 中的 D1 id 并配置 `RULEPILOT_ENCRYPTION_KEY` secret）
+  - CI：`.github/workflows/ci.yml`（对齐 QueryJudge；push/PR 跑 test + client boundary + typecheck + `build-web`，`v*` tag 在配置 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` 后复用 main 的 `web-dist` 部署 `[env.demo]`，Worker 通过 `assets` 托管 `packages/web/dist`）
   - `openspec validate rulepilot-mvp --strict`（规格只读校验）
   - `openspec validate ux-ai-autopilot --strict`（AI 驾驶舱提案规格只读校验）
 
