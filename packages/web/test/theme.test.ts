@@ -214,8 +214,9 @@ describe('theme switching', () => {
 });
 
 describe('layout tokens', () => {
-  it('keeps the 220px sidebar, inset active indicator, and QJ three breakpoints', () => {
-    expect(layoutCss).toContain('inset 2px 0 0 var(--rp-primary)');
+  it('keeps the 220px sidebar, QJ active bar, and three breakpoints', () => {
+    expect(layoutCss).not.toContain('inset 2px 0 0 var(--rp-primary)');
+    expect(layoutCss).toMatch(/\.rp-nav-item\.is-active::before\s*\{[^}]*width:\s*2px/s);
     expect(layoutCss).toContain('width: var(--rp-sidebar-width)');
     expect(layoutCss).toContain('width: var(--rp-sidebar-rail-width)');
     expect(layoutCss).toMatch(/@media \(max-width: 1279px\)/);

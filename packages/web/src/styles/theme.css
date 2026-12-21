@@ -203,3 +203,39 @@ code {
   font-size: 22px;
   letter-spacing: -0.02em;
 }
+
+.sl-nav {
+  gap: 18px;
+}
+
+.sl-nav__heading {
+  padding: 4px 10px;
+  font-family: var(--rp-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.sl-nav__link {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+.sl-nav__link.is-active {
+  position: relative;
+  box-shadow: none;
+}
+
+.sl-nav__link.is-active::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+.sl-filter-bar {
+  padding: 10px 12px;
+}

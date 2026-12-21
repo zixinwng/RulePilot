@@ -615,8 +615,9 @@ onMounted(loadContext);
           <div class="rp-inline">
             <button
               type="button"
-              class="rp-button rp-button--sm"
-              :class="{ 'rp-button--secondary': sourceMode === 'query' }"
+              class="rp-button rp-button--sm rp-choice"
+              :class="{ 'is-selected': sourceMode === 'query' }"
+              :aria-pressed="sourceMode === 'query'"
               data-test="source-query"
               @click="sourceMode = 'query'"
             >
@@ -624,8 +625,9 @@ onMounted(loadContext);
             </button>
             <button
               type="button"
-              class="rp-button rp-button--sm"
-              :class="{ 'rp-button--secondary': sourceMode === 'cluster' }"
+              class="rp-button rp-button--sm rp-choice"
+              :class="{ 'is-selected': sourceMode === 'cluster' }"
+              :aria-pressed="sourceMode === 'cluster'"
               :disabled="!caseloopConnected || !clusters.length"
               data-test="source-cluster"
               @click="sourceMode = 'cluster'"
@@ -673,7 +675,7 @@ onMounted(loadContext);
             v-for="item in selectedCluster.representative_queries"
             :key="item.case_id"
             type="button"
-            class="rp-button rp-button--sm"
+            class="rp-button rp-button--sm rp-choice"
             :data-test="`cluster-query-${item.query}`"
             @click="query = item.query; sourceMode = 'query'"
           >
@@ -738,7 +740,7 @@ onMounted(loadContext);
       </p>
     </section>
 
-    <div v-if="!canPreview" class="rp-notice" data-test="workbench-readonly">
+    <div v-if="!canPreview" class="rp-notice rp-notice--info" data-test="workbench-readonly">
       {{ t('workbench.cards.readonlyHint') }}
     </div>
     <p v-else-if="!canIntervene" class="rp-hint" data-test="workbench-readonly">
@@ -806,7 +808,7 @@ onMounted(loadContext);
             <h2 class="rp-panel__title">{{ t('workbench.suggestion.title') }}</h2>
             <p class="rp-panel__subtitle">{{ t('workbench.suggestion.subtitle') }}</p>
           </div>
-          <StatusBadge tone="neutral">{{ suggestedRules.length }}</StatusBadge>
+          <span class="rp-panel__meta">{{ t('common.itemCount', { count: suggestedRules.length }) }}</span>
         </header>
 
         <AppSkeleton v-if="generating" data-test="suggestion-skeleton" />
@@ -945,8 +947,9 @@ onMounted(loadContext);
               v-for="(item, index) in batch.items"
               :key="item.query"
               type="button"
-              class="rp-button rp-button--sm"
-              :class="{ 'rp-button--secondary': selectedQueryIndex === index }"
+              class="rp-button rp-button--sm rp-choice"
+              :class="{ 'is-selected': selectedQueryIndex === index }"
+              :aria-pressed="selectedQueryIndex === index"
               :data-test="`preview-query-${index}`"
               @click="selectedQueryIndex = index"
             >
@@ -954,7 +957,7 @@ onMounted(loadContext);
             </button>
           </div>
 
-          <div v-if="batch?.failures.length" class="rp-panel rp-stack" data-test="batch-failures">
+          <div v-if="batch?.failures.length" class="rp-failure-list rp-stack" data-test="batch-failures">
             <p class="rp-field__label">{{ t('workbench.failuresTitle') }}</p>
             <p v-for="failure in batch.failures" :key="failure.query" class="rp-error-text">
               {{ failure.query }} · {{ failure.error?.message ?? t('common.unknown') }}
@@ -980,7 +983,7 @@ onMounted(loadContext);
               <h2 class="rp-panel__title">{{ t('workbench.cards.baselineTitle') }}</h2>
               <p class="rp-panel__subtitle">{{ t('workbench.cards.baselineHint') }}</p>
             </div>
-            <StatusBadge tone="neutral">{{ itemCards.length }}</StatusBadge>
+            <span class="rp-panel__meta">{{ t('common.itemCount', { count: itemCards.length }) }}</span>
           </header>
           <p v-if="!itemCards.length" class="rp-hint">{{ t('workbench.cards.noResultHint') }}</p>
           <div v-else class="rp-stack">

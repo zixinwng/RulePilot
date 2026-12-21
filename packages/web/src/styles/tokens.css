@@ -4,6 +4,9 @@
  * Component styles must reference these variables instead of literal values.
  */
 :root {
+  /* Converge shared ui-kit geometry to the QJ 6px card/control scale. */
+  --radius-md: 6px;
+
   /* Typography */
   --rp-font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui,
     -apple-system, 'Segoe UI', sans-serif;

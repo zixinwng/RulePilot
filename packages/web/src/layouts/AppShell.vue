@@ -175,13 +175,37 @@ onMounted(async () => {
 
     <template #header-actions>
       <AppButton
+        class="rp-theme-toggle"
         variant="ghost"
         :aria-label="t('app.themeToggle')"
         :title="t('app.themeToggle')"
         test-id="theme-toggle"
         @click="toggleTheme"
       >
-        <span aria-hidden="true">{{ theme === 'dark' ? '☾' : '☀' }}</span>
+        <svg
+          v-if="theme === 'dark'"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M13.4 9.8A5.8 5.8 0 0 1 6.2 2.6a5.8 5.8 0 1 0 7.2 7.2Z" />
+        </svg>
+        <svg
+          v-else
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="2.8" />
+          <path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+        </svg>
       </AppButton>
 
       <RouterLink

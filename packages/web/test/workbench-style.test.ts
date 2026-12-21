@@ -41,7 +41,7 @@ describe('workbench QJ design alignment', () => {
   });
 
   it('renders unified surface-raised panel headers', () => {
-    const head = blockOf(layoutCss, '.rp-panel__head {');
+    const head = blockOf(layoutCss, '.rp-panel > .rp-panel__head {');
     expect(head).toContain('background: var(--rp-surface-raised);');
     expect(head).toMatch(/border-bottom:\s*var\(--rp-border-width\) solid var\(--rp-border\);/);
     expect(head).toMatch(/padding:\s*10px var\(--rp-space-4\);/);
@@ -84,5 +84,42 @@ describe('workbench QJ design alignment', () => {
     expect(workbench).toMatch(/class="rp-metric-grid[^"]*rp-cluster-metrics/);
     expect(workbench).toMatch(/class="rp-metric-grid[^"]*rp-batch-summary/);
     expect(workbench.match(/<header class="rp-panel__head">/g)?.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('converges shared ui-kit geometry and the QJ selected navigation indicator', () => {
+    expect(tokensCss).toMatch(/--radius-md:\s*6px;/);
+    const active = blockOf(themeCss, '.sl-nav__link.is-active {');
+    expect(active).toContain('box-shadow: none;');
+    expect(themeCss).toMatch(
+      /\.sl-nav__link\.is-active::before\s*\{[^}]*position:\s*absolute;[^}]*top:\s*7px;[^}]*bottom:\s*7px;[^}]*left:\s*0;[^}]*width:\s*2px;[^}]*background:\s*var\(--accent\);/s,
+    );
+    const heading = blockOf(themeCss, '.sl-nav__heading {');
+    expect(heading).toContain('font-family: var(--rp-font-mono);');
+    expect(heading).toMatch(/font-size:\s*10px;/);
+    const link = blockOf(themeCss, '.sl-nav__link {');
+    expect(link).toMatch(/min-height:\s*32px;/);
+    expect(layoutCss).not.toContain('box-shadow: inset 2px 0 0 var(--rp-primary)');
+  });
+
+  it('uses the QJ accent fill for primary buttons and visible choice states', () => {
+    const primary = blockOf(layoutCss, '.rp-button--primary {');
+    expect(primary).toContain('background: var(--accent-fill);');
+    expect(primary).toContain('color: var(--on-accent);');
+    const choice = blockOf(layoutCss, '.rp-choice.is-selected,');
+    expect(choice).toContain('border-color: var(--rp-primary);');
+    expect(choice).toContain('background: var(--accent-soft);');
+    expect(workbench).toMatch(/class="rp-button rp-button--sm rp-choice"/);
+    expect(workbench).toContain(':aria-pressed="sourceMode ===');
+    expect(workbench).toContain(':aria-pressed="selectedQueryIndex === index"');
+  });
+
+  it('scopes panel-header bleed to panels and avoids nested card boxes in workbench', () => {
+    const head = blockOf(layoutCss, '.rp-panel__head {');
+    expect(head).not.toContain('margin:');
+    expect(head).not.toContain('background:');
+    const panelHead = blockOf(layoutCss, '.rp-panel > .rp-panel__head {');
+    expect(panelHead).toContain('0px - var(--rp-space-4)');
+    expect(workbench).toContain('class="rp-failure-list rp-stack"');
+    expect(workbench).not.toMatch(/class="rp-panel[^"]*"[^>]*data-test="batch-failures"/);
   });
 });
