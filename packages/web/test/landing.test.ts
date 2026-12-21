@@ -150,7 +150,9 @@ describe('demo entry', () => {
     const approver = wrapper.find('[data-test="demo-approver"]');
     expect(owner.exists()).toBe(true);
     expect(approver.exists()).toBe(true);
-    expect(wrapper.text()).toContain('demo-owner@rulepilot.demo');
+    expect(wrapper.text()).not.toContain('demo-owner@rulepilot.demo');
+    expect(wrapper.text()).not.toContain('demo-approver@rulepilot.demo');
+    expect(wrapper.text()).not.toContain('2026-12-13.1');
     expect(wrapper.text()).not.toContain('password');
     expect(wrapper.text()).not.toContain('token');
 

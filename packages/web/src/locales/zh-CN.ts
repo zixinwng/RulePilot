@@ -767,7 +767,6 @@ RULEPILOT_ENCRYPTION_KEY=$(openssl rand -hex 32) \\
       github: '在 GitHub 查看源码',
       licenseNote: '开源 · AGPL-3.0 · 可自托管',
       demoHint: '演示空间只读 · 外部系统为确定性替身',
-      seedLabel: '演示数据版本',
     },
     footer: {
       license: 'AGPL-3.0',
@@ -782,7 +781,6 @@ RULEPILOT_ENCRYPTION_KEY=$(openssl rand -hex 32) \\
       loading: '正在检查演示可用性…',
       readOnly: '演示空间只读',
       simulated: '演示中的外部系统为确定性替身，不会发起真实调用。',
-      seedVersion: '演示数据版本',
     },
   },
   demo: {

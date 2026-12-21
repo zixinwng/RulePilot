@@ -34,8 +34,6 @@ const scrolled = ref(false);
 const copyState = ref<'idle' | 'copied' | 'error'>('idle');
 
 const demoEnabled = computed(() => demoStatus.value?.enabled === true);
-const accounts = computed(() => demoStatus.value?.accounts ?? []);
-const demoEmails = computed(() => accounts.value.map((account) => account.email).join(' · '));
 const navPrimaryLabel = computed(() =>
   demoEnabled.value
     ? content.nav.primaryDemo
@@ -498,10 +496,6 @@ onBeforeUnmount(() => {
                 {{ content.finalCta.approver }}
               </button>
               <p class="nl3-final-note">{{ content.finalCta.demoHint }}</p>
-              <p v-if="demoEmails" class="nl3-final-note">{{ demoEmails }}</p>
-              <p v-if="demoStatus?.seed_version" class="nl3-final-note">
-                {{ content.finalCta.seedLabel }} · {{ demoStatus.seed_version }}
-              </p>
             </template>
             <template v-else>
               <template v-if="demoLoading">
