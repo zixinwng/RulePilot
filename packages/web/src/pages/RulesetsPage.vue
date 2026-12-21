@@ -12,6 +12,7 @@ import AppButton from '../components/AppButton.vue';
 import ErrorState from '../components/ErrorState.vue';
 import DataTable from '../components/DataTable.vue';
 import type { DataColumn } from '../components/data-table.js';
+import AppSelect from '../components/AppSelect.vue';
 
 const api = useApi();
 const session = useSessionStore();
@@ -148,12 +149,12 @@ onMounted(load);
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('rulesets.connector') }}</span>
-          <select v-model="form.connector_id" class="rp-select">
+          <AppSelect v-model="form.connector_id">
             <option value="">{{ t('rulesets.noConnector') }}</option>
             <option v-for="connector in connectors" :key="connector.id" :value="connector.id">
               {{ connector.name }}
             </option>
-          </select>
+          </AppSelect>
         </label>
       </div>
       <div class="rp-inline">

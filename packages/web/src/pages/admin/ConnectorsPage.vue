@@ -13,6 +13,7 @@ import AppSkeleton from '../../components/AppSkeleton.vue';
 import EmptyState from '../../components/EmptyState.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import TechnicalDetails from '../../components/TechnicalDetails.vue';
+import AppSelect from '../../components/AppSelect.vue';
 
 const api = useApi();
 const { t } = useI18n();
@@ -229,12 +230,12 @@ onMounted(load);
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('admin.connectors.type') }}</span>
-          <select v-model="form.type" class="rp-select" data-test="connector-type">
+          <AppSelect v-model="form.type" data-test="connector-type">
             <option value="demo">{{ t('admin.connectors.typeDemo') }}</option>
             <option value="rest_json">{{ t('admin.connectors.typeRest') }}</option>
             <option value="elasticsearch">{{ t('admin.connectors.typeElasticsearch') }}</option>
             <option value="opensearch">{{ t('admin.connectors.typeOpensearch') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label v-if="!isDemo" class="rp-field">
           <span class="rp-field__label">{{ t('admin.connectors.endpoint') }}</span>

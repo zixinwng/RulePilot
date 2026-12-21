@@ -13,6 +13,7 @@ import ErrorState from '../components/ErrorState.vue';
 import AppSkeleton from '../components/AppSkeleton.vue';
 import EmptyState from '../components/EmptyState.vue';
 import TechnicalDetails from '../components/TechnicalDetails.vue';
+import AppSelect from '../components/AppSelect.vue';
 
 const api = useApi();
 const session = useSessionStore();
@@ -301,10 +302,10 @@ onMounted(load);
         </p>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('gates.mode') }}</span>
-          <select v-model="gateMode" class="rp-select" data-test="gate-mode">
+          <AppSelect v-model="gateMode" data-test="gate-mode">
             <option value="fast_llm">{{ t('enums.gateMode.fast_llm') }}</option>
             <option value="hybrid_async">{{ t('enums.gateMode.hybrid_async') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <footer class="rp-modal__actions">
           <AppButton variant="secondary" @click="submitTarget = null">

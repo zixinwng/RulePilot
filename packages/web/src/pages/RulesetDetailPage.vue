@@ -14,6 +14,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import AppButton from '../components/AppButton.vue';
 import ErrorState from '../components/ErrorState.vue';
 import TechnicalDetails from '../components/TechnicalDetails.vue';
+import AppSelect from '../components/AppSelect.vue';
 
 const props = defineProps<{ id: string }>();
 const api = useApi();
@@ -221,29 +222,29 @@ onMounted(load);
     <FilterBar :applied-count="appliedCount" @reset="resetFilters">
       <label class="rp-field">
         <span class="rp-field__label">{{ t('rulesets.detail.filterType') }}</span>
-        <select v-model="filterType" class="rp-select" data-test="filter-type">
+        <AppSelect v-model="filterType" data-test="filter-type">
           <option value="">{{ t('common.all') }}</option>
           <option v-for="type in types" :key="type" :value="type">
             {{ t(`enums.ruleType.${type}`) }}
           </option>
-        </select>
+        </AppSelect>
       </label>
       <label class="rp-field">
         <span class="rp-field__label">{{ t('rulesets.detail.filterEnabled') }}</span>
-        <select v-model="filterEnabled" class="rp-select" data-test="filter-enabled">
+        <AppSelect v-model="filterEnabled" data-test="filter-enabled">
           <option value="">{{ t('common.all') }}</option>
           <option value="true">{{ t('common.enabled') }}</option>
           <option value="false">{{ t('common.disabled') }}</option>
-        </select>
+        </AppSelect>
       </label>
       <label class="rp-field">
         <span class="rp-field__label">{{ t('rulesets.detail.filterExpiration') }}</span>
-        <select v-model="filterExpiration" class="rp-select" data-test="filter-expiration">
+        <AppSelect v-model="filterExpiration" data-test="filter-expiration">
           <option value="">{{ t('common.all') }}</option>
           <option value="active">{{ t('rulesets.detail.expiration.active') }}</option>
           <option value="expiring_soon">{{ t('rulesets.detail.expiration.expiring_soon') }}</option>
           <option value="expired">{{ t('rulesets.detail.expiration.expired') }}</option>
-        </select>
+        </AppSelect>
       </label>
       <label class="rp-field">
         <span class="rp-field__label">{{ t('rulesets.detail.filterSource') }}</span>

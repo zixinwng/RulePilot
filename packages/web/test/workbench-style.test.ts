@@ -71,6 +71,20 @@ describe('workbench QJ design alignment', () => {
     const input = blockOf(layoutCss, '.rp-input,\n.rp-select,\n.rp-textarea {');
     expect(input).toMatch(/min-height:\s*32px;/);
     expect(input).toContain('border: var(--rp-border-width) solid var(--rp-border);');
+    const select = blockOf(layoutCss, '.rp-select {');
+    expect(select).toContain('appearance: none;');
+    expect(select).toContain('padding-right: 36px;');
+    const chevron = blockOf(layoutCss, '.rp-select__chevron {');
+    expect(chevron).toMatch(/right:\s*12px;/);
+    const menu = blockOf(layoutCss, '.rp-select__menu {');
+    expect(menu).toContain('background: var(--rp-surface);');
+    expect(menu).toContain('border: var(--rp-border-width) solid var(--rp-border);');
+    expect(menu).toContain('border-radius: var(--rp-radius-md);');
+    expect(menu).toContain('box-shadow: var(--rp-shadow-overlay);');
+    const option = blockOf(layoutCss, '.rp-select__option {');
+    expect(option).toContain('border-radius: var(--rp-radius-xs);');
+    expect(workbench).toContain("import AppSelect from '../components/AppSelect.vue';");
+    expect(workbench).not.toContain('<select');
   });
 
   it('only uses the 639 / 959 / 1279 breakpoints and collapses the workbench at 959', () => {

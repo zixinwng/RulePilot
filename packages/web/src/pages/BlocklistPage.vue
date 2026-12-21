@@ -15,6 +15,7 @@ import EmptyState from '../components/EmptyState.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import DataTable from '../components/DataTable.vue';
 import type { DataColumn } from '../components/data-table.js';
+import AppSelect from '../components/AppSelect.vue';
 
 type Dimension = 'blocked_query' | 'blocked_item' | 'blocked_shop' | 'blocked_category';
 
@@ -336,10 +337,10 @@ onMounted(load);
         </label>
         <label v-if="activeTab === 'blocked_query'" class="rp-field">
           <span class="rp-field__label">{{ t('blocklist.emergencyMatchMode') }}</span>
-          <select v-model="emergencyMatchMode" class="rp-select" data-test="emergency-match-mode">
+          <AppSelect v-model="emergencyMatchMode" data-test="emergency-match-mode">
             <option value="contains">{{ t('enums.matchMode.contains') }}</option>
             <option value="exact">{{ t('enums.matchMode.exact') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('blocklist.emergencyReason') }}</span>

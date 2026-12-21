@@ -31,6 +31,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import ItemCard from '../components/ItemCard.vue';
 import DiffPanel from '../components/DiffPanel.vue';
 import RuleDrawer from '../components/RuleDrawer.vue';
+import AppSelect from '../components/AppSelect.vue';
 
 const api = useApi();
 const session = useSessionStore();
@@ -591,24 +592,23 @@ onMounted(loadContext);
       <div class="rp-grid rp-grid--3">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.context.ruleset') }}</span>
-          <select
+          <AppSelect
             v-model="selectedRulesetId"
-            class="rp-select"
             data-test="workbench-ruleset"
             @change="onRulesetChange"
           >
             <option v-for="ruleset in rulesets" :key="ruleset.id" :value="ruleset.id">
               {{ ruleset.name }}
             </option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.context.connector') }}</span>
-          <select v-model="selectedConnectorId" class="rp-select" data-test="workbench-connector">
+          <AppSelect v-model="selectedConnectorId" data-test="workbench-connector">
             <option v-for="connector in connectors" :key="connector.id" :value="connector.id">
               {{ connector.name }}
             </option>
-          </select>
+          </AppSelect>
         </label>
         <div class="rp-field">
           <span class="rp-field__label">{{ t('workbench.sourceMode') }}</span>
@@ -640,10 +640,9 @@ onMounted(loadContext);
 
       <div v-if="sourceMode === 'cluster'" class="rp-field">
         <span class="rp-field__label">{{ t('workbench.context.cluster') }}</span>
-        <select
+        <AppSelect
           v-if="clusters.length"
           v-model="selectedClusterId"
-          class="rp-select"
           data-test="cluster-select"
         >
           <option value="">{{ t('workbench.context.clusterPlaceholder') }}</option>
@@ -654,7 +653,7 @@ onMounted(loadContext);
           >
             {{ cluster.title }}
           </option>
-        </select>
+        </AppSelect>
         <EmptyState
           v-else
           :title="t('states.emptyClusters')"
@@ -1190,10 +1189,10 @@ onMounted(loadContext);
         <p class="rp-text-sm">{{ boostTarget.title }}</p>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.cards.boostMode') }}</span>
-          <select v-model="boostMode" class="rp-select" data-test="boost-mode">
+          <AppSelect v-model="boostMode" data-test="boost-mode">
             <option value="multiply">{{ t('enums.boostMode.multiply') }}</option>
             <option value="add">{{ t('enums.boostMode.add') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.cards.boostWeight') }}</span>
@@ -1215,10 +1214,10 @@ onMounted(loadContext);
         <p class="rp-text-sm">{{ buryTarget.title }}</p>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('workbench.cards.buryMode') }}</span>
-          <select v-model="buryMode" class="rp-select" data-test="bury-mode">
+          <AppSelect v-model="buryMode" data-test="bury-mode">
             <option value="multiply">{{ t('enums.buryMode.multiply') }}</option>
             <option value="demote_to_bottom">{{ t('enums.buryMode.demote_to_bottom') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label v-if="buryMode === 'multiply'" class="rp-field">
           <span class="rp-field__label">{{ t('workbench.cards.buryWeight') }}</span>

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { Rule, SearchItem } from '../api/types.js';
 import ItemPicker from './ItemPicker.vue';
 import StatusBadge from './StatusBadge.vue';
+import AppSelect from './AppSelect.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -187,7 +188,7 @@ function moveItem(index: number, direction: -1 | 1): void {
       <div class="rp-grid rp-grid--2">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.type') }}</span>
-          <select v-model="type" class="rp-select" data-test="rule-type">
+          <AppSelect v-model="type" data-test="rule-type">
             <option value="synonym">{{ t('enums.ruleType.synonym') }}</option>
             <option value="rewrite">{{ t('enums.ruleType.rewrite') }}</option>
             <option value="fallback">{{ t('enums.ruleType.fallback') }}</option>
@@ -195,16 +196,16 @@ function moveItem(index: number, direction: -1 | 1): void {
             <option value="bury">{{ t('enums.ruleType.bury') }}</option>
             <option value="pin">{{ t('enums.ruleType.pin') }}</option>
             <option value="block">{{ t('enums.ruleType.block') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.matchMode') }}</span>
-          <select v-model="matchMode" class="rp-select" data-test="rule-match-mode">
+          <AppSelect v-model="matchMode" data-test="rule-match-mode">
             <option value="exact">{{ t('enums.matchMode.exact') }}</option>
             <option value="contains">{{ t('enums.matchMode.contains') }}</option>
             <option value="any">{{ t('enums.matchMode.any') }}</option>
             <option value="regex">{{ t('enums.matchMode.regex') }}</option>
-          </select>
+          </AppSelect>
         </label>
       </div>
       <label v-if="matchMode !== 'any'" class="rp-field">
@@ -220,10 +221,10 @@ function moveItem(index: number, direction: -1 | 1): void {
       <template v-if="type === 'synonym'">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.synonymDirection') }}</span>
-          <select v-model="synonymDirection" class="rp-select">
+          <AppSelect v-model="synonymDirection">
             <option value="one_way">{{ t('drawer.oneWay') }}</option>
             <option value="two_way">{{ t('drawer.twoWay') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.synonymTerms') }}</span>
@@ -249,10 +250,10 @@ function moveItem(index: number, direction: -1 | 1): void {
       <template v-if="type === 'fallback'">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.fallbackStrategy') }}</span>
-          <select v-model="fallbackStrategy" class="rp-select">
+          <AppSelect v-model="fallbackStrategy">
             <option value="inject_items">{{ t('drawer.injectItems') }}</option>
             <option value="fallback_query">{{ t('drawer.fallbackQuery') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label v-if="fallbackStrategy === 'fallback_query'" class="rp-field">
           <span class="rp-field__label">{{ t('drawer.fallbackQueryLabel') }}</span>
@@ -312,11 +313,11 @@ function moveItem(index: number, direction: -1 | 1): void {
       <template v-if="type === 'boost' || type === 'bury'">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.scope') }}</span>
-          <select v-model="adjustmentScope" class="rp-select">
+          <AppSelect v-model="adjustmentScope">
             <option value="categories">{{ t('drawer.scopeCategories') }}</option>
             <option value="brands">{{ t('drawer.scopeBrands') }}</option>
             <option value="items">{{ t('drawer.scopeItems') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.values') }}</span>
@@ -330,7 +331,7 @@ function moveItem(index: number, direction: -1 | 1): void {
         <div class="rp-grid rp-grid--2">
           <label class="rp-field">
             <span class="rp-field__label">{{ t('drawer.adjustMode') }}</span>
-            <select v-model="adjustmentMode" class="rp-select" data-test="rule-adjust-mode">
+            <AppSelect v-model="adjustmentMode" data-test="rule-adjust-mode">
               <option v-if="type === 'boost'" value="multiply">
                 {{ t('enums.boostMode.multiply') }}
               </option>
@@ -341,7 +342,7 @@ function moveItem(index: number, direction: -1 | 1): void {
               <option v-if="type === 'bury'" value="demote_to_bottom">
                 {{ t('enums.buryMode.demote_to_bottom') }}
               </option>
-            </select>
+            </AppSelect>
           </label>
           <label v-if="adjustmentMode !== 'demote_to_bottom'" class="rp-field">
             <span class="rp-field__label">{{ t('drawer.weight') }}</span>
@@ -382,12 +383,12 @@ function moveItem(index: number, direction: -1 | 1): void {
       <template v-if="type === 'block'">
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.blockScope') }}</span>
-          <select v-model="blockScope" class="rp-select">
+          <AppSelect v-model="blockScope">
             <option value="items">{{ t('drawer.scopeItems') }}</option>
             <option value="categories">{{ t('drawer.scopeCategories') }}</option>
             <option value="brands">{{ t('drawer.scopeBrands') }}</option>
             <option value="shops">{{ t('drawer.scopeShops') }}</option>
-          </select>
+          </AppSelect>
         </label>
         <label class="rp-field">
           <span class="rp-field__label">{{ t('drawer.blockValues') }}</span>
