@@ -17,7 +17,7 @@
   },
   "env": {
     "demo": {
-      "name": "rulepilot-demo",
+      "name": "rulepilot",
       "d1_databases": [
         {
           "binding": "DB",
