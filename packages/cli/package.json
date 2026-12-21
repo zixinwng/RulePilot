@@ -2,6 +2,7 @@
   "name": "@rulepilot/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": {
     "rp": "./src/index.ts"

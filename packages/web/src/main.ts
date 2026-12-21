@@ -11,7 +11,6 @@ import './ui-kit/shell.css';
 import './styles/tokens.css';
 import './styles/theme.css';
 import './styles/layout.css';
-import './styles/landing.css';
 
 applyTheme(resolveInitialTheme());
 

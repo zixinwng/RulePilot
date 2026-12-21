@@ -6,55 +6,78 @@ import { getApi } from '../api/index.js';
 import { useErrorCopy } from '../composables/error-copy.js';
 import { useDemoStatus } from '../composables/demo.js';
 import { useSessionStore } from '../stores/session.js';
-import { useTheme } from '../composables/theme.js';
+import { zhCN } from '../locales/zh-CN.js';
 import BrandLockup from '../components/BrandLockup.vue';
 import AppButton from '../components/AppButton.vue';
+import LandingIcon from '../components/landing/LandingIcon.vue';
+import LandingThemeToggle from '../components/landing/LandingThemeToggle.vue';
+import V3HeroProof from '../components/landing/V3HeroProof.vue';
+import V3RunConsole from '../components/landing/V3RunConsole.vue';
+import V3Results from '../components/landing/V3Results.vue';
+import V3ModeCards from '../components/landing/V3ModeCards.vue';
 
+const GITHUB_URL = 'https://github.com/zixinwng/RulePilot';
+const GATE_ICONS = ['sample-grid', 'scale', 'gate-check', 'recycle'] as const;
+
+type DemoRole = 'tenant_admin' | 'approver';
+
+const content = zhCN.landing;
 const { t } = useI18n();
 const router = useRouter();
 const session = useSessionStore();
 const { status: demoStatus, loading: demoLoading, load: loadDemo } = useDemoStatus();
 const { errorText } = useErrorCopy();
-const { theme, toggle } = useTheme();
 
-const activeStep = ref(1);
-const entering = ref<string | null>(null);
+const entering = ref<DemoRole | null>(null);
 const entryError = ref<unknown>(null);
+const scrolled = ref(false);
+const copyState = ref<'idle' | 'copied' | 'error'>('idle');
 
-const steps = computed(() => [
-  {
-    index: 1,
-    title: t('landing.demo.step1'),
-    detail: t('landing.demo.step1Detail'),
-    before: t('landing.demo.step1Before'),
-    after: t('landing.demo.step1After'),
-  },
-  {
-    index: 2,
-    title: t('landing.demo.step2'),
-    detail: t('landing.demo.step2Detail'),
-    before: t('landing.demo.step2Before'),
-    after: t('landing.demo.step2After'),
-  },
-  {
-    index: 3,
-    title: t('landing.demo.step3'),
-    detail: t('landing.demo.step3Detail'),
-    before: t('landing.demo.step3Before'),
-    after: t('landing.demo.step3After'),
-  },
-]);
-
-const active = computed(() => steps.value.find((step) => step.index === activeStep.value) ?? steps.value[0]);
 const demoEnabled = computed(() => demoStatus.value?.enabled === true);
 const accounts = computed(() => demoStatus.value?.accounts ?? []);
+const demoEmails = computed(() => accounts.value.map((account) => account.email).join(' · '));
+const navPrimaryLabel = computed(() =>
+  demoEnabled.value
+    ? content.nav.primaryDemo
+    : session.authenticated
+      ? content.nav.console
+      : content.nav.login,
+);
+const navPrimaryTest = computed(() =>
+  demoEnabled.value
+    ? 'landing-nav-cta'
+    : session.authenticated
+      ? 'landing-console-link'
+      : 'landing-login',
+);
+const heroPrimaryLabel = computed(() =>
+  demoEnabled.value
+    ? content.hero.ctaAdmin
+    : session.authenticated
+      ? content.hero.ctaConsole
+      : content.hero.ctaLogin,
+);
+const copyLabel = computed(() =>
+  copyState.value === 'copied'
+    ? content.dev.copied
+    : copyState.value === 'error'
+      ? content.dev.copyFailed
+      : content.dev.copy,
+);
+const copyAnnounce = computed(() =>
+  copyState.value === 'copied'
+    ? content.dev.copiedAnnounce
+    : copyState.value === 'error'
+      ? content.dev.copyFailedAnnounce
+      : '',
+);
 
-async function enterDemo(role: 'tenant_admin' | 'approver'): Promise<void> {
+async function enterDemo(role: DemoRole): Promise<void> {
   entryError.value = null;
   entering.value = role;
   try {
     const api = getApi() as {
-      demo?: { session?: (role: 'tenant_admin' | 'approver') => Promise<unknown> };
+      demo?: { session?: (role: DemoRole) => Promise<unknown> };
     };
     if (!api.demo?.session) throw new Error('demo_unavailable');
     await api.demo.session(role);
@@ -67,9 +90,40 @@ async function enterDemo(role: 'tenant_admin' | 'approver'): Promise<void> {
   }
 }
 
+async function onPrimary(): Promise<void> {
+  if (demoEnabled.value) {
+    await enterDemo('tenant_admin');
+    return;
+  }
+  if (session.authenticated) {
+    await router.push('/workbench');
+    return;
+  }
+  await router.push('/login');
+}
+
+async function copyCode(): Promise<void> {
+  try {
+    if (!navigator.clipboard) throw new Error('clipboard unavailable');
+    await navigator.clipboard.writeText(content.dev.code);
+    copyState.value = 'copied';
+  } catch {
+    copyState.value = 'error';
+  }
+  window.setTimeout(() => {
+    copyState.value = 'idle';
+  }, 1800);
+}
+
+function onScroll(): void {
+  scrolled.value = window.scrollY > 8;
+}
+
 let previousTitle = '';
 
 onMounted(async () => {
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
   previousTitle = document.title;
   document.title = t('landing.metaTitle');
   const meta = document.querySelector('meta[name="description"]');
@@ -79,221 +133,1711 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll);
   if (previousTitle) document.title = previousTitle;
 });
 </script>
 
 <template>
-  <div class="rp-landing" data-test="landing-page">
-    <header class="rp-landing__nav">
-      <BrandLockup />
-      <nav class="rp-landing__nav-links">
-        <a class="rp-landing__nav-link" href="#capabilities">{{ t('landing.nav.capabilities') }}</a>
-        <a class="rp-landing__nav-link" href="#workflow">{{ t('landing.nav.workflow') }}</a>
-        <a class="rp-landing__nav-link" href="#demo">{{ t('landing.nav.demo') }}</a>
-      </nav>
-      <div class="rp-landing__nav-actions">
-        <AppButton
-          variant="ghost"
-          :aria-label="t('app.themeToggle')"
-          :title="t('app.themeToggle')"
-          test-id="landing-theme"
-          @click="toggle"
-        >
-          <span aria-hidden="true">{{ theme === 'dark' ? '☾' : '☀' }}</span>
-        </AppButton>
-        <RouterLink
-          v-if="session.authenticated"
-          class="rp-button rp-button--secondary"
-          to="/workbench"
-          data-test="landing-console-link"
-        >
-          {{ t('app.backToConsole') }}
-        </RouterLink>
-        <template v-else>
-          <RouterLink class="rp-button rp-button--ghost" to="/login" data-test="landing-login">
-            {{ t('landing.nav.login') }}
-          </RouterLink>
-          <RouterLink class="rp-button rp-button--secondary" to="/login" data-test="landing-cta-login">
-            {{ t('landing.nav.console') }}
-          </RouterLink>
-        </template>
+  <div id="top" class="nl3" data-test="landing-page">
+    <header class="nl3-nav" :class="{ 'is-scrolled': scrolled }">
+      <div class="nl3-nav-inner">
+        <a class="nl3-brand" href="#top" :aria-label="content.nav.backToTop">
+          <BrandLockup :width="115" :height="21" />
+        </a>
+        <nav class="nl3-links" :aria-label="content.nav.ariaLabel">
+          <a v-for="link in content.nav.links" :key="link.href" :href="link.href">{{ link.label }}</a>
+        </nav>
+        <div class="nl3-nav-actions">
+          <a class="nl3-gh" :href="GITHUB_URL" target="_blank" rel="noopener">
+            {{ content.nav.github }}
+            <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+              <path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.2" />
+            </svg>
+          </a>
+          <LandingThemeToggle />
+          <AppButton
+            variant="primary"
+            size="sm"
+            :loading="entering !== null"
+            :data-test="navPrimaryTest"
+            @click="onPrimary"
+          >
+            {{ navPrimaryLabel }}
+          </AppButton>
+        </div>
       </div>
     </header>
 
-    <main class="rp-landing__main">
-      <section class="rp-hero">
-        <div>
-          <span class="rp-hero__eyebrow">{{ t('landing.hero.eyebrow') }}</span>
-          <h1 class="rp-hero__title">{{ t('landing.hero.title') }}</h1>
-          <p class="rp-hero__description">{{ t('landing.hero.description') }}</p>
-          <div class="rp-hero__actions">
-            <a class="rp-button rp-button--primary" href="#workflow" data-test="landing-hero-cta">
-              {{ t('landing.hero.primaryCta') }}
-            </a>
-            <RouterLink class="rp-button rp-button--secondary" to="/login">
-              {{ t('landing.hero.secondaryCta') }}
-            </RouterLink>
-          </div>
-          <p class="rp-hero__proof">{{ t('landing.hero.proof') }}</p>
-        </div>
-
-        <div class="rp-hero__panel" aria-hidden="true">
-          <div class="rp-hero__panel-head">
-            <span class="rp-hero__dot" />
-            <span>{{ t('landing.demo.stepLabel', { index: active?.index ?? 1 }) }}</span>
-          </div>
-          <div class="rp-hero__body">
-            <div class="rp-hero__row">{{ active?.title }}</div>
-            <div class="rp-hero__row">{{ t('diff.promoted') }} · {{ t('gates.columns.verdict') }}</div>
-            <div class="rp-hero__row rp-hero__row--accent">{{ active?.after }}</div>
-          </div>
-        </div>
-      </section>
-
-      <section id="workflow" class="rp-section" data-test="landing-workflow">
-        <div class="rp-section__head">
-          <h2 class="rp-section__title">{{ t('landing.demo.title') }}</h2>
-          <p class="rp-section__subtitle">{{ t('landing.demo.subtitle') }}</p>
-        </div>
-
-        <div class="rp-demo-steps">
-          <div class="rp-demo-steps__list" role="tablist">
-            <button
-              v-for="step in steps"
-              :key="step.index"
-              type="button"
-              class="rp-demo-step"
-              :class="{ 'is-active': activeStep === step.index }"
-              role="tab"
-              :aria-selected="activeStep === step.index"
-              :data-test="`landing-step-${step.index}`"
-              @click="activeStep = step.index"
-            >
-              <span class="rp-demo-step__index">{{ step.index }}</span>
-              <span>{{ step.title }}</span>
-            </button>
-          </div>
-
-          <div class="rp-demo-panel" data-test="landing-demo-panel">
-            <span class="rp-field__label">
-              {{ t('landing.demo.stepLabel', { index: active?.index ?? 1 }) }}
-            </span>
-            <h3 class="rp-panel__title">{{ active?.title }}</h3>
-            <p class="rp-hint">{{ active?.detail }}</p>
-            <div class="rp-demo-panel__labels">
-              <div>
-                <p class="rp-demo-panel__label">{{ t('diff.title') }} · {{ t('workbench.compare.before') }}</p>
-                <p class="rp-demo-panel__value">{{ active?.before }}</p>
-              </div>
-              <div>
-                <p class="rp-demo-panel__label">{{ t('diff.title') }} · {{ t('workbench.compare.after') }}</p>
-                <p class="rp-demo-panel__value rp-demo-panel__value--after">{{ active?.after }}</p>
-              </div>
-            </div>
-            <p class="rp-field__hint">{{ t('landing.demo.illustrative') }}</p>
-          </div>
-        </div>
-      </section>
-
-      <section id="capabilities" class="rp-section" data-test="landing-capabilities">
-        <div class="rp-section__head">
-          <h2 class="rp-section__title">{{ t('landing.capabilities.title') }}</h2>
-          <p class="rp-section__subtitle">{{ t('landing.capabilities.subtitle') }}</p>
-        </div>
-        <div class="rp-capabilities">
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.generate.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.generate.description') }}</p>
-          </article>
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.replay.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.replay.description') }}</p>
-          </article>
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.gate.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.gate.description') }}</p>
-          </article>
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.experiment.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.experiment.description') }}</p>
-          </article>
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.blocklist.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.blocklist.description') }}</p>
-          </article>
-          <article class="rp-capability">
-            <h3 class="rp-capability__title">{{ t('landing.capabilities.control.title') }}</h3>
-            <p class="rp-capability__desc">{{ t('landing.capabilities.control.description') }}</p>
-          </article>
-        </div>
-      </section>
-
-      <section class="rp-section">
-        <div class="rp-section__head">
-          <h2 class="rp-section__title">{{ t('landing.trust.title') }}</h2>
-        </div>
-        <ul class="rp-trust">
-          <li>{{ t('landing.trust.item1') }}</li>
-          <li>{{ t('landing.trust.item2') }}</li>
-          <li>{{ t('landing.trust.item3') }}</li>
-        </ul>
-      </section>
-
-      <section id="demo" class="rp-section">
-        <div class="rp-demo-entry" data-test="landing-demo-entry">
-          <div>
-            <h2 class="rp-demo-entry__title">{{ t('landing.demoSection.title') }}</h2>
-            <p class="rp-demo-entry__body">{{ t('landing.demoSection.subtitle') }}</p>
-          </div>
-          <div class="rp-demo-entry__roles">
-            <template v-if="demoLoading">
-              <p class="rp-demo-entry__meta">{{ t('landing.demoSection.loading') }}</p>
-            </template>
-            <template v-else-if="demoEnabled">
-              <p class="rp-demo-entry__meta">
-                {{ t('landing.demoSection.roles') }} · {{ t('landing.demoSection.readOnly') }}
-              </p>
-              <AppButton
-                v-for="account in accounts"
-                :key="account.role"
-                variant="secondary"
-                :loading="entering === account.role"
-                :test-id="`demo-${account.role === 'tenant_admin' ? 'owner' : 'approver'}`"
-                @click="enterDemo(account.role)"
+    <main>
+      <section class="nl3-hero">
+        <div class="nl3-hero-grid">
+          <div class="nl3-hero-copy">
+            <p class="nl3-eyebrow">
+              <span class="nl3-eyebrow-rule" aria-hidden="true" />
+              {{ content.hero.eyebrow }}
+            </p>
+            <h1 class="nl3-h1">
+              <span
+                v-for="(line, index) in content.hero.titleLines"
+                :key="line"
+                class="nl3-h1-line"
+                :class="{ 'nl3-h1-line--lead': index === 0 }"
+                >{{ line }}</span
               >
-                {{
-                  account.role === 'tenant_admin'
-                    ? t('landing.demoSection.ownerLabel')
-                    : t('landing.demoSection.approverLabel')
-                }}
-                · {{ account.email }}
-              </AppButton>
-              <p class="rp-demo-entry__meta">{{ t('landing.demoSection.simulated') }}</p>
-              <p v-if="demoStatus?.seed_version" class="rp-demo-entry__meta">
-                {{ t('landing.demoSection.seedVersion') }} · {{ demoStatus?.seed_version }}
+            </h1>
+            <p class="nl3-lead">{{ content.hero.sub }}</p>
+            <div class="nl3-actions">
+              <button
+                class="nl3-btn nl3-btn--primary"
+                type="button"
+                data-test="landing-hero-cta"
+                :disabled="entering !== null"
+                @click="onPrimary"
+              >
+                {{ heroPrimaryLabel }}
+              </button>
+              <button
+                v-if="demoEnabled"
+                class="nl3-link"
+                type="button"
+                :disabled="entering !== null"
+                @click="enterDemo('approver')"
+              >
+                {{ content.hero.ctaApprover }}
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path
+                    d="M3 8h9M9 4.5 12.5 8 9 11.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                  />
+                </svg>
+              </button>
+              <a v-else class="nl3-link" href="#how">
+                {{ content.hero.secondary }}
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                  <path
+                    d="M3 8h9M9 4.5 12.5 8 9 11.5"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                  />
+                </svg>
+              </a>
+            </div>
+            <p v-if="demoEnabled" class="nl3-hint">{{ content.hero.hint }}</p>
+            <p v-if="entryError" class="nl3-error" role="alert" data-test="demo-error">
+              {{ content.demoSection.enterFailed }} · {{ errorText(entryError) }}
+            </p>
+          </div>
+
+          <V3HeroProof class="nl3-proof" />
+        </div>
+      </section>
+
+      <section class="nl3-facts" :aria-label="content.sections.problem">
+        <dl class="nl3-facts-grid">
+          <div v-for="fact in content.facts" :key="fact.label" class="nl3-fact">
+            <dt class="nl3-fact-value">{{ fact.value }}</dt>
+            <dd class="nl3-fact-label">{{ fact.label }}</dd>
+            <dd class="nl3-fact-note">{{ fact.note }}</dd>
+          </div>
+        </dl>
+        <p class="nl3-facts-note">{{ content.factsNote }}</p>
+      </section>
+
+      <section class="nl3-section nl3-problem">
+        <span id="problem" class="nl3-anchor" aria-hidden="true" />
+        <header class="nl3-head nl3-head--sticky">
+          <span class="nl3-index">{{ content.sections.problem }}</span>
+          <h2 class="nl3-h2">
+            <span v-for="line in content.problem.title" :key="line">{{ line }}</span>
+          </h2>
+          <p class="nl3-note">{{ content.problem.note }}</p>
+        </header>
+
+        <div class="nl3-problem-list">
+          <article
+            v-for="(row, index) in content.problem.rows"
+            :key="row.pain"
+            class="nl3-problem-row"
+          >
+            <span class="nl3-row-index" aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+            <div class="nl3-pain">
+              <span class="nl3-kicker nl3-kicker--danger">{{ content.problem.painKicker }}</span>
+              <h3>{{ row.pain }}</h3>
+              <p>{{ row.painDesc }}</p>
+            </div>
+            <div class="nl3-fix">
+              <span class="nl3-kicker">{{ content.problem.fixKicker }}</span>
+              <h3>{{ row.fix }}</h3>
+              <p>{{ row.fixDesc }}</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="nl3-section nl3-section--band">
+        <header id="how" class="nl3-head">
+          <span class="nl3-index">{{ content.sections.how }}</span>
+          <h2 class="nl3-h2">{{ content.how.title }}</h2>
+          <p class="nl3-note">{{ content.how.note }}</p>
+        </header>
+        <V3RunConsole />
+      </section>
+
+      <section class="nl3-section">
+        <header id="results" class="nl3-head nl3-head--left">
+          <span class="nl3-index">{{ content.sections.results }}</span>
+          <h2 class="nl3-h2">
+            <span v-for="line in content.results.title" :key="line">{{ line }}</span>
+          </h2>
+          <p class="nl3-note">{{ content.results.note }}</p>
+        </header>
+        <V3Results />
+      </section>
+
+      <section class="nl3-section">
+        <header id="trust" class="nl3-head nl3-head--left">
+          <span class="nl3-index">{{ content.sections.trust }}</span>
+          <h2 class="nl3-h2">
+            <span v-for="line in content.trust.title" :key="line">{{ line }}</span>
+          </h2>
+          <p class="nl3-note">{{ content.trust.note }}</p>
+        </header>
+
+        <ol class="nl3-gates">
+          <li v-for="(gate, index) in content.trust.gates" :key="gate.name" class="nl3-gate">
+            <div class="nl3-gate-top">
+              <span class="nl3-gate-num">0{{ index + 1 }}</span>
+              <span class="nl3-gate-icon">
+                <LandingIcon :name="GATE_ICONS[index] ?? 'gate-check'" :size="20" />
+              </span>
+            </div>
+            <h3>{{ gate.name }}</h3>
+            <p class="nl3-gate-plain">{{ gate.plain }}</p>
+            <p class="nl3-gate-desc">{{ gate.desc }}</p>
+          </li>
+        </ol>
+
+        <p class="nl3-gate-summary">
+          {{ content.trust.summary }}
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <path
+              d="M3 8h9M9 4.5 12.5 8 9 11.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+            />
+          </svg>
+        </p>
+      </section>
+
+      <section class="nl3-section">
+        <header id="modes" class="nl3-head nl3-head--left">
+          <span class="nl3-index">{{ content.sections.modes }}</span>
+          <h2 class="nl3-h2">
+            <span v-for="line in content.modes.title" :key="line">{{ line }}</span>
+          </h2>
+          <p class="nl3-note">{{ content.modes.note }}</p>
+        </header>
+        <V3ModeCards />
+        <p class="nl3-caption">{{ content.modes.foot }}</p>
+      </section>
+
+      <section class="nl3-section nl3-section--band">
+        <header id="compare" class="nl3-head nl3-head--left">
+          <span class="nl3-index">{{ content.sections.compare }}</span>
+          <h2 class="nl3-h2">{{ content.compare.title }}</h2>
+          <p class="nl3-note">{{ content.compare.note }}</p>
+        </header>
+
+        <div class="nl3-compare-table-wrap">
+          <table class="nl3-compare-table">
+            <thead>
+              <tr>
+                <th scope="col"><span class="nl3-sr">{{ content.compare.title }}</span></th>
+                <th
+                  v-for="(col, index) in content.compare.cols"
+                  :key="col"
+                  scope="col"
+                  :class="{ 'is-us': index === 2 }"
+                >
+                  {{ col }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in content.compare.rows" :key="row.k">
+                <th scope="row">{{ row.k }}</th>
+                <td
+                  v-for="(value, index) in row.v"
+                  :key="index"
+                  :class="{ 'is-us': index === 2 }"
+                >
+                  {{ value }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="nl3-compare-cards">
+          <article
+            v-for="(col, index) in content.compare.cols"
+            :key="col"
+            class="nl3-compare-card"
+            :class="{ 'is-us': index === 2 }"
+          >
+            <h3>{{ col }}</h3>
+            <dl>
+              <div v-for="row in content.compare.rows" :key="row.k">
+                <dt>{{ row.k }}</dt>
+                <dd>{{ row.v[index] }}</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+
+        <p class="nl3-compare-conclusion">{{ content.compare.conclusion }}</p>
+      </section>
+
+      <section class="nl3-section nl3-dev">
+        <span id="dev" class="nl3-anchor" aria-hidden="true" />
+        <header class="nl3-head nl3-head--sticky">
+          <span class="nl3-index">{{ content.sections.dev }}</span>
+          <h2 class="nl3-h2">
+            <span v-for="line in content.dev.title" :key="line">{{ line }}</span>
+          </h2>
+          <p class="nl3-note">{{ content.dev.note }}</p>
+          <ul class="nl3-points">
+            <li v-for="point in content.dev.points" :key="point">
+              <LandingIcon name="gate-check" :size="17" />
+              <span>{{ point }}</span>
+            </li>
+          </ul>
+          <a class="nl3-btn nl3-btn--ghost" :href="GITHUB_URL" target="_blank" rel="noopener">
+            {{ content.dev.github }}
+            <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+              <path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.2" />
+            </svg>
+          </a>
+        </header>
+
+        <div class="nl3-dev-visual">
+          <div class="nl3-code">
+            <div class="nl3-code-head">
+              <span>{{ content.dev.codeLabel }}</span>
+              <button class="nl3-copy" type="button" @click="copyCode">{{ copyLabel }}</button>
+              <span class="nl3-sr" aria-live="polite">{{ copyAnnounce }}</span>
+            </div>
+            <pre><code>{{ content.dev.code }}</code></pre>
+          </div>
+
+          <ol class="nl3-chain">
+            <li v-for="(item, index) in content.dev.chain" :key="item.label">
+              <span class="nl3-chain-num">0{{ index + 1 }}</span>
+              <span class="nl3-chain-label">{{ item.label }}</span>
+              <strong>{{ item.value }}</strong>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="nl3-section nl3-section--band">
+        <span id="faq" class="nl3-anchor" aria-hidden="true" />
+        <div class="nl3-faq-layout">
+          <header class="nl3-head nl3-head--sticky">
+            <span class="nl3-index">{{ content.sections.faq }}</span>
+            <h2 class="nl3-h2">{{ content.faq.title }}</h2>
+            <p class="nl3-note">{{ content.faq.note }}</p>
+            <a class="nl3-faq-link" :href="GITHUB_URL" target="_blank" rel="noopener">
+              {{ content.faq.githubLink }}
+              <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+                <path d="M3 9 9 3M4 3h5v5" fill="none" stroke="currentColor" stroke-width="1.2" />
+              </svg>
+            </a>
+          </header>
+
+          <div class="nl3-faq">
+            <details v-for="item in content.faq.items" :key="item.q">
+              <summary>{{ item.q }}</summary>
+              <p>{{ item.a }}</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="nl3-final">
+        <div class="nl3-final-inner">
+          <div>
+            <h2>
+              <span v-for="line in content.finalCta.title" :key="line">{{ line }}</span>
+            </h2>
+            <p>{{ demoEnabled ? content.finalCta.note : content.finalCta.noteSelfHosted }}</p>
+          </div>
+          <div class="nl3-final-actions">
+            <template v-if="demoEnabled">
+              <button
+                class="nl3-btn nl3-btn--inverse"
+                type="button"
+                data-test="demo-owner"
+                :disabled="entering !== null"
+                @click="enterDemo('tenant_admin')"
+              >
+                {{ content.finalCta.admin }}
+              </button>
+              <button
+                class="nl3-btn nl3-btn--inverse-outline"
+                type="button"
+                data-test="demo-approver"
+                :disabled="entering !== null"
+                @click="enterDemo('approver')"
+              >
+                {{ content.finalCta.approver }}
+              </button>
+              <p class="nl3-final-note">{{ content.finalCta.demoHint }}</p>
+              <p v-if="demoEmails" class="nl3-final-note">{{ demoEmails }}</p>
+              <p v-if="demoStatus?.seed_version" class="nl3-final-note">
+                {{ content.finalCta.seedLabel }} · {{ demoStatus.seed_version }}
               </p>
             </template>
             <template v-else>
-              <p class="rp-demo-entry__unavailable" data-test="demo-unavailable">
-                {{ t('landing.demoSection.unavailable') }}
-              </p>
-              <p class="rp-demo-entry__meta">{{ t('landing.demoSection.unavailableHint') }}</p>
-              <RouterLink class="rp-button rp-button--secondary" to="/login">
-                {{ t('landing.nav.login') }}
-              </RouterLink>
+              <template v-if="demoLoading">
+                <p class="nl3-final-note">{{ content.demoSection.loading }}</p>
+              </template>
+              <template v-else>
+                <p class="nl3-final-note" data-test="demo-unavailable">
+                  {{ content.demoSection.unavailable }}
+                </p>
+                <p class="nl3-final-note">{{ content.demoSection.unavailableHint }}</p>
+                <button class="nl3-btn nl3-btn--inverse" type="button" @click="onPrimary">
+                  {{ heroPrimaryLabel }}
+                </button>
+                <a
+                  class="nl3-btn nl3-btn--inverse-outline"
+                  :href="GITHUB_URL"
+                  target="_blank"
+                  rel="noopener"
+                >
+                  {{ content.finalCta.github }}
+                </a>
+              </template>
+              <p class="nl3-final-note">{{ content.finalCta.licenseNote }}</p>
             </template>
-            <p v-if="entryError" class="rp-error-text" data-test="demo-error">
-              {{ t('landing.demoSection.enterFailed') }} · {{ errorText(entryError) }}
-            </p>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="rp-landing__footer">
-      <p>{{ t('landing.footer.note') }}</p>
-      <p>{{ t('landing.footer.rights') }}</p>
+    <footer class="nl3-footer">
+      <div class="nl3-footer-inner">
+        <BrandLockup :width="76" :height="14" />
+        <div class="nl3-footer-meta">
+          <a :href="GITHUB_URL" target="_blank" rel="noopener">{{ content.nav.github }}</a>
+          <span aria-hidden="true">·</span>
+          <span>{{ content.footer.license }}</span>
+          <template v-if="demoEnabled">
+            <span aria-hidden="true">·</span>
+            <span>{{ content.footer.demoNote }}</span>
+          </template>
+        </div>
+      </div>
     </footer>
   </div>
 </template>
+
+<style scoped>
+.nl3 {
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  scroll-behavior: smooth;
+}
+
+:global(body:has(.nl3)) {
+  margin: 0;
+}
+
+.nl3 a {
+  color: inherit;
+}
+
+.nl3 :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Nav ---------- */
+.nl3-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  transition:
+    border-color var(--motion),
+    background var(--motion);
+}
+
+.nl3-nav.is-scrolled {
+  background: var(--surface);
+}
+
+.nl3-nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  max-width: 1120px;
+  height: 56px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.nl3-brand {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.nl3-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-right: auto;
+}
+
+.nl3-links a,
+.nl3-gh {
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition: color var(--motion);
+}
+
+.nl3-links a:hover,
+.nl3-gh:hover {
+  color: var(--text);
+}
+
+.nl3-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.nl3-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- Shared type ---------- */
+.nl3-section,
+.nl3-facts,
+.nl3-footer-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-right: 24px;
+  padding-left: 24px;
+}
+
+.nl3-section,
+.nl3-facts {
+  box-sizing: border-box;
+}
+
+.nl3-section {
+  padding-top: 72px;
+  padding-bottom: 72px;
+}
+
+.nl3-section--band {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+}
+
+.nl3-section--band::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 50% 0 auto;
+  width: 100vw;
+  transform: translateX(50%);
+  border-block: 1px solid var(--line);
+  background: var(--surface);
+  content: "";
+}
+
+.nl3-index {
+  display: inline-block;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.nl3-h2 {
+  margin: 10px 0 0;
+  color: var(--text);
+  font-size: clamp(26px, 2.6vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.nl3-h2 span {
+  display: block;
+}
+
+.nl3-note {
+  max-width: 620px;
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.nl3-head {
+  max-width: 720px;
+  margin-bottom: 32px;
+  scroll-margin-top: 80px;
+}
+
+.nl3-head--left {
+  max-width: 760px;
+}
+
+.nl3-head--sticky {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+}
+
+.nl3-caption {
+  margin: 18px 0 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  text-align: right;
+}
+
+.nl3-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- Hero ---------- */
+.nl3-hero {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin: 24px auto 0;
+}
+
+.nl3-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  align-items: center;
+  gap: 48px;
+  padding: 48px 40px 40px;
+}
+
+.nl3-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.nl3-eyebrow-rule {
+  width: 26px;
+  height: 1px;
+  background: var(--accent);
+}
+
+.nl3-h1 {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.nl3-h1-line {
+  display: block;
+  color: var(--text);
+  font-size: clamp(36px, 4vw, 56px);
+}
+
+.nl3-h1-line--lead {
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-size: clamp(18px, 1.6vw, 23px);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.nl3-lead {
+  max-width: 540px;
+  margin: 20px 0 0;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.nl3-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 28px;
+}
+
+.nl3-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion),
+    color var(--motion);
+}
+
+.nl3-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.nl3-btn--primary {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.nl3-btn--primary:hover:not(:disabled) {
+  border-color: var(--accent-fill-hover);
+  background: var(--accent-fill-hover);
+}
+
+.nl3-btn--ghost {
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--text);
+}
+
+.nl3-btn--ghost:hover {
+  background: var(--surface-hover);
+}
+
+.nl3-btn--inverse {
+  border-color: var(--on-accent);
+  background: var(--on-accent);
+  color: var(--accent-fill);
+}
+
+.nl3-btn--inverse:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--on-accent) 82%, transparent);
+  background: color-mix(in srgb, var(--on-accent) 82%, transparent);
+}
+
+.nl3-btn--inverse-outline {
+  border-color: color-mix(in srgb, var(--on-accent) 38%, transparent);
+  background: transparent;
+  color: var(--on-accent);
+}
+
+.nl3-btn--inverse-outline:hover {
+  border-color: color-mix(in srgb, var(--on-accent) 65%, transparent);
+  background: color-mix(in srgb, var(--on-accent) 10%, transparent);
+}
+
+.nl3-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.nl3-link svg {
+  color: var(--accent);
+  transition: transform var(--motion);
+}
+
+.nl3-link:hover svg {
+  transform: translateX(3px);
+}
+
+.nl3-hint {
+  margin: 14px 0 0;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.nl3-error {
+  margin: 10px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.nl3-proof {
+  align-self: center;
+}
+
+/* ---------- Facts ---------- */
+.nl3-facts {
+  margin-top: 28px;
+  padding-bottom: 28px;
+}
+
+.nl3-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.nl3-fact {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 20px;
+  border-left: 1px solid var(--line);
+}
+
+.nl3-fact:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.nl3-fact-value {
+  order: 1;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.nl3-fact-label {
+  order: 2;
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nl3-fact-note {
+  order: 3;
+  margin: 3px 0 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nl3-facts-note {
+  margin: 10px 0 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  text-align: right;
+}
+
+/* ---------- Problem ---------- */
+.nl3-problem {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 56px;
+  align-items: start;
+}
+
+/* Anchor targets must stay out of sticky headers. Scrolling to a sticky
+ * header stops at its pinned position and leaves the adjacent column above
+ * the viewport. These 1px boxes sit at the section's content top instead. */
+.nl3-anchor {
+  position: absolute;
+  top: 72px;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  scroll-margin-top: 88px;
+}
+
+.nl3-problem-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.nl3-problem-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+  padding: 28px 0;
+  border-top: 1px solid var(--line);
+}
+
+.nl3-problem-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.nl3-row-index {
+  padding-top: 4px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.nl3-kicker {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.nl3-kicker--danger {
+  color: var(--danger);
+}
+
+.nl3-pain h3,
+.nl3-fix h3 {
+  margin: 8px 0 7px;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+}
+
+.nl3-pain p,
+.nl3-fix p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14.5px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.nl3-fix {
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+
+/* ---------- Trust ---------- */
+.nl3-gates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nl3-gate {
+  min-width: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.nl3-gate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nl3-gate-num {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.nl3-gate-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.nl3-gate h3 {
+  margin: 24px 0 4px;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.nl3-gate-plain {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.nl3-gate-desc {
+  margin: 12px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.nl3-gate-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 40px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.nl3-gate-summary svg {
+  color: var(--accent);
+}
+
+/* ---------- Compare ---------- */
+.nl3-compare-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.nl3-compare-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.nl3-compare-table th,
+.nl3-compare-table td {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.nl3-compare-table thead th {
+  border-top: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nl3-compare-table tbody th {
+  width: 130px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.nl3-compare-table td {
+  color: var(--text-muted);
+}
+
+.nl3-compare-table .is-us {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.nl3-compare-table thead .is-us {
+  color: var(--accent);
+}
+
+.nl3-compare-cards {
+  display: none;
+}
+
+.nl3-compare-conclusion {
+  margin: 18px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ---------- Dev ---------- */
+.nl3-dev {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.nl3-dev .nl3-head {
+  max-width: 100%;
+  margin-bottom: 0;
+}
+
+.nl3-points {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin: 28px 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.nl3-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.nl3-points svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--success);
+}
+
+.nl3-dev-visual {
+  display: grid;
+  gap: 16px;
+}
+
+.nl3-code {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.nl3-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.nl3-copy {
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.nl3-copy:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.nl3-code pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+
+.nl3-chain {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  overflow: hidden;
+  list-style: none;
+}
+
+.nl3-chain li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px;
+  border-left: 1px solid var(--line);
+}
+
+.nl3-chain li:first-child {
+  border-left: 0;
+}
+
+.nl3-chain-num {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.nl3-chain-label {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.nl3-chain strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- FAQ ---------- */
+.nl3-faq-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 56px;
+  align-items: start;
+}
+
+.nl3-faq-layout .nl3-head {
+  max-width: 100%;
+  margin-bottom: 0;
+}
+
+.nl3-faq-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 20px;
+  color: var(--accent);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.nl3-faq-link:hover {
+  color: var(--accent-strong);
+}
+
+.nl3-faq {
+  border-top: 1px solid var(--line);
+}
+
+.nl3-faq details {
+  border-bottom: 1px solid var(--line);
+}
+
+.nl3-faq summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 2px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.45;
+  list-style: none;
+  cursor: pointer;
+}
+
+.nl3-faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.nl3-faq summary::after {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 400;
+  content: "+";
+}
+
+.nl3-faq details[open] summary::after {
+  content: "−";
+}
+
+.nl3-faq details p {
+  max-width: 660px;
+  margin: 0;
+  padding: 0 2px 20px;
+  color: var(--text-muted);
+  font-size: 14.5px;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+/* ---------- Final ---------- */
+.nl3-final {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.nl3-final-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 48px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 24px;
+}
+
+.nl3-final h2 {
+  margin: 0;
+  font-size: clamp(26px, 2.8vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+}
+
+.nl3-final h2 span {
+  display: block;
+}
+
+.nl3-final p {
+  max-width: 540px;
+  margin: 14px 0 0;
+  color: color-mix(in srgb, var(--on-accent) 92%, transparent);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.nl3-final-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.nl3-final-note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  color: color-mix(in srgb, var(--on-accent) 92%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+/* ---------- Footer ---------- */
+.nl3-footer {
+  border-top: 1px solid var(--line);
+}
+
+.nl3-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 64px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.nl3-footer-meta {
+  display: flex;
+  gap: 8px;
+}
+
+.nl3-footer-meta a {
+  text-decoration: none;
+}
+
+.nl3-footer-meta a:hover {
+  color: var(--text);
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1279px) {
+  .nl3-links {
+    gap: 18px;
+  }
+
+  .nl3-hero-grid {
+    gap: 36px;
+    padding: 40px 32px 32px;
+  }
+
+  .nl3-problem,
+  .nl3-dev,
+  .nl3-faq-layout {
+    gap: 48px;
+  }
+
+  .nl3-gates {
+    gap: 20px;
+  }
+}
+
+@media (max-width: 959px) {
+  .nl3-links,
+  .nl3-gh {
+    display: none;
+  }
+
+  .nl3-nav-inner {
+    justify-content: space-between;
+  }
+
+  .nl3-nav-actions {
+    margin-left: auto;
+  }
+
+  .nl3-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    padding: 32px 24px;
+  }
+
+  .nl3-proof {
+    max-width: 620px;
+  }
+
+  .nl3-facts-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nl3-fact:nth-child(3) {
+    border-left: 0;
+    padding-left: 0;
+  }
+
+  .nl3-fact:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .nl3-problem,
+  .nl3-dev,
+  .nl3-faq-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .nl3-head--sticky {
+    position: static;
+  }
+
+  .nl3-gates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 20px;
+  }
+
+  .nl3-compare-table {
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .nl3-compare-table th,
+  .nl3-compare-table td {
+    padding: 12px;
+  }
+
+  .nl3-compare-table tbody th {
+    width: 110px;
+  }
+
+  .nl3-dev .nl3-head,
+  .nl3-faq-layout .nl3-head {
+    max-width: 720px;
+  }
+
+  .nl3-final-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-top: 52px;
+    padding-bottom: 52px;
+  }
+
+  .nl3-final-actions {
+    justify-content: flex-start;
+  }
+
+  .nl3-final-note {
+    text-align: left;
+  }
+}
+
+@media (max-width: 639px) {
+  .nl3-compare-table-wrap {
+    display: none;
+  }
+
+  .nl3-compare-cards {
+    display: grid;
+    gap: 12px;
+  }
+
+  .nl3-compare-card {
+    padding: 18px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .nl3-compare-card.is-us {
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+    border-top: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  }
+
+  .nl3-compare-card h3 {
+    margin: 0 0 12px;
+    color: var(--text);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .nl3-compare-card.is-us h3 {
+    color: var(--accent);
+  }
+
+  .nl3-compare-card dl {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .nl3-compare-card dl > div {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+  }
+
+  .nl3-compare-card dt {
+    color: var(--text-faint);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .nl3-compare-card dd {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+}
+
+@media (max-width: 639px) {
+  .nl3-nav-inner {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .nl3-section,
+  .nl3-facts,
+  .nl3-footer-inner {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .nl3-hero {
+    margin-top: 16px;
+  }
+
+  .nl3-hero-grid {
+    padding: 24px 16px;
+  }
+
+  .nl3-h1-line {
+    font-size: clamp(30px, 7.5vw, 40px);
+  }
+
+  .nl3-h1-line--lead {
+    font-size: 20px;
+  }
+
+  .nl3-lead {
+    font-size: 16px;
+  }
+
+  .nl3-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .nl3-btn {
+    width: 100%;
+  }
+
+  .nl3-link {
+    justify-content: center;
+  }
+
+  .nl3-facts {
+    margin-top: 16px;
+    padding-bottom: 20px;
+  }
+
+  .nl3-fact {
+    padding: 16px;
+  }
+
+  .nl3-fact:first-child,
+  .nl3-fact:nth-child(3) {
+    padding-left: 16px;
+  }
+
+  .nl3-fact-value {
+    font-size: 22px;
+  }
+
+  .nl3-facts-note {
+    text-align: left;
+  }
+
+  .nl3-section {
+    padding-top: 64px;
+    padding-bottom: 64px;
+  }
+
+  .nl3-anchor {
+    top: 64px;
+  }
+
+  .nl3-head {
+    margin-bottom: 32px;
+  }
+
+  .nl3-h2 {
+    font-size: 28px;
+  }
+
+  .nl3-note {
+    font-size: 15px;
+  }
+
+  .nl3-problem-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 22px 0;
+  }
+
+  .nl3-row-index {
+    display: none;
+  }
+
+  .nl3-fix {
+    padding-top: 18px;
+    padding-left: 0;
+    border-top: 1px dashed var(--line-strong);
+    border-left: 0;
+  }
+
+  .nl3-pain h3,
+  .nl3-fix h3 {
+    font-size: 18px;
+  }
+
+  .nl3-gates {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .nl3-gate {
+    padding: 20px 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .nl3-gate:first-child {
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .nl3-gate h3 {
+    margin-top: 14px;
+  }
+
+  .nl3-gate-summary {
+    margin-top: 20px;
+    font-size: 12px;
+  }
+
+  .nl3-chain {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nl3-chain li {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .nl3-chain li:first-child {
+    border-top: 0;
+  }
+
+  .nl3-chain strong {
+    white-space: normal;
+  }
+
+  .nl3-faq summary {
+    font-size: 15px;
+  }
+
+  .nl3-final-inner {
+    padding: 44px 16px;
+  }
+
+  .nl3-final-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .nl3-final-actions .nl3-btn {
+    width: 100%;
+  }
+
+  .nl3-final-note {
+    text-align: center;
+  }
+
+  .nl3-footer-inner {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl3 {
+    scroll-behavior: auto;
+  }
+
+  .nl3-link svg,
+  .nl3-nav {
+    transition: none;
+  }
+}
+</style>

@@ -50,24 +50,59 @@ describe('public landing route', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/workbench');
   });
 
-  it('renders the hero, three-step demo, capabilities, and a public page title', async () => {
+  it('renders the hero, chapter narrative, demo console, and a public page title', async () => {
     const { pinia } = installSession({ role: 'tenant_admin' });
     setupApi({ 'demo.status': () => ({ enabled: false }) });
     const { wrapper } = await mountWithRouter(LandingPage, { pinia, path: '/' });
     await flushPromises();
 
     expect(wrapper.find('[data-test="landing-page"]').exists()).toBe(true);
-    expect(wrapper.text()).toContain('让搜索问题从发现到修复');
-    expect(wrapper.text()).toContain('三步看懂 RulePilot');
-    expect(wrapper.text()).toContain('AI 规则生成');
-    expect(wrapper.text()).toContain('示例数据仅用于说明产品流程');
+    expect(wrapper.text()).toContain('搜索干预');
+    expect(wrapper.text()).toContain('AI 起草规则');
+    expect(wrapper.text()).toContain('门禁把关上线');
+    expect(wrapper.text()).toContain('三步完成一次搜索干预发布');
+    expect(wrapper.text()).toContain('AI 起草 7 原语规则');
+    expect(wrapper.text()).toContain('示例数据');
+    expect(wrapper.text()).toContain('以上为产品能力，不是客户数据');
+    expect(wrapper.text()).toContain('AGPL-3.0');
     expect(document.title).toBe('RulePilot · AI 搜索干预驾驶舱');
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toContain(
       'AI 起草搜索干预规则',
     );
 
+    const github = wrapper
+      .findAll('a')
+      .find((link) => link.text().includes('GitHub'));
+    expect(github?.attributes('href')).toBe('https://github.com/zixinwng/RulePilot');
+
     await wrapper.find('[data-test="landing-step-2"]').trigger('click');
-    expect(wrapper.find('[data-test="landing-demo-panel"]').text()).toContain('审阅 AI 起草');
+    expect(wrapper.find('[data-test="landing-step-2"]').attributes('aria-selected')).toBe('true');
+    expect(wrapper.find('[data-test="landing-demo-panel"]').text()).toContain('审阅 AI 建议与改前改后');
+  });
+
+  it('keeps the eight chapters in order and every nav anchor points at a section', async () => {
+    const { pinia } = installSession({ role: 'tenant_admin' });
+    setupApi({ 'demo.status': () => ({ enabled: false }) });
+    const { wrapper } = await mountWithRouter(LandingPage, { pinia, path: '/' });
+    await flushPromises();
+
+    const indices = wrapper.findAll('.nl3-index').map((node) => node.text().slice(0, 2));
+    expect(indices).toEqual(['01', '02', '03', '04', '05', '06', '07', '08']);
+
+    for (const href of ['#problem', '#how', '#results', '#trust', '#dev', '#faq']) {
+      expect(wrapper.find(`[id="${href.slice(1)}"]`).exists()).toBe(true);
+    }
+  });
+
+  it('renders the themed logo lockups for light and dark modes', async () => {
+    const { pinia } = installSession({ role: 'tenant_admin' });
+    setupApi({ 'demo.status': () => ({ enabled: false }) });
+    const { wrapper } = await mountWithRouter(LandingPage, { pinia, path: '/' });
+    await flushPromises();
+
+    const brand = wrapper.find('[data-test="brand-lockup"]');
+    expect(brand.find('img.brand-mark__light').attributes('src')).toBe('/logo-lockup-light.svg');
+    expect(brand.find('img.brand-mark__dark').attributes('src')).toBe('/logo-lockup.svg');
   });
 
   it('offers the console entry to authenticated users', async () => {
