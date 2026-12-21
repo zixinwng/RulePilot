@@ -2,6 +2,7 @@
   "name": "rulepilot",
   "main": "src/index.ts",
   "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "d1_databases": [
     {
@@ -18,6 +19,7 @@
   "env": {
     "demo": {
       "name": "rulepilot",
+      "compatibility_flags": ["nodejs_compat"],
       "d1_databases": [
         {
           "binding": "DB",
